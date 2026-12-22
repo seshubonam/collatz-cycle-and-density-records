@@ -1,0 +1,10 @@
+=== 256-BIT mpmath.iv KRASIKOV-LAGARIAS FLOOR-WEIGHT AUDITOR ===
+  W11        alpha=0.8415: STRICT_FLOOR_PASS diffs=[0, 0, 0, 0, 0, 0]
+  W18        alpha=0.9025: STRICT_FLOOR_PASS diffs=[0, 0, 0, 0, 0, 0]
+  W21        alpha=0.9195: STRICT_FLOOR_PASS diffs=[0, 0, 0, 0, 0, 0]
+  W23        alpha=0.9295: STRICT_FLOOR_PASS diffs=[0, 0, 0, 0, 0, 0]
+  W24_9325   alpha=0.9325: STRICT_FLOOR_PASS diffs=[0, 0, 0, 0, 0, 0]
+  W24_9330   alpha=0.9330: STRICT_FLOOR_PASS diffs=[0, 0, 0, 0, 0, 0]
+  W24_9333   alpha=0.9333: STRICT_FLOOR_PASS diffs=[0, 0, 0, 0, 0, 0]
+  W24_9335   alpha=0.9335: STRICT_FLOOR_PASS diffs=[0, 0, 0, 0, 0, 0]
+=== ALL 8 WEIGHT TABLES (48/48 WEIGHTS) STRICTLY CERTIFIED ===

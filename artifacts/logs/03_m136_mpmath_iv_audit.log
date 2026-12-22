@@ -1,0 +1,27 @@
+=== [CHECK 1] 1024-BIT INTERVAL VERIFICATION OF ALL TERRAS LADDER STEPS ===
+  LADS[75]: 16 steps, 35 seqs, B_end=   147,211, saved=18.537 seqs [ALL STRICT PASS]
+  LADS[81]: 26 steps, 72 seqs, B_end=17,962,999, saved=45.273 seqs [ALL STRICT PASS]
+  LADS[83]: 25 steps, 68 seqs, B_end=11,360,297, saved=42.321 seqs [ALL STRICT PASS]
+  LADS[89]: 24 steps, 64 seqs, B_end= 7,525,920, saved=39.366 seqs [ALL STRICT PASS]
+  Total certified ladder steps: 91
+
+=== [CHECK 2] INDEPENDENT 1024-BIT mpmath.iv m-CYCLE AUDIT (m = 1..145) ===
+  m=129: worst=0.037605 (n=43), 2nd=0.003989 (n=44), surv=0, pure_surv=1
+  m=130: worst=0.059602 (n=43), 2nd=0.006323 (n=44), surv=0, pure_surv=1
+  m=131: worst=0.094467 (n=43), 2nd=0.010021 (n=44), surv=0, pure_surv=1
+  m=132: worst=0.149727 (n=43), 2nd=0.015883 (n=44), surv=0, pure_surv=3
+  m=133: worst=0.237311 (n=43), 2nd=0.025175 (n=44), surv=0, pure_surv=3
+  m=134: worst=0.376129 (n=43), 2nd=0.039901 (n=44), surv=0, pure_surv=4
+  m=135: worst=0.596151 (n=43), 2nd=0.063241 (n=44), surv=0, pure_surv=5
+  m=136: worst=0.944877 (n=43), 2nd=0.100235 (n=44), surv=0, pure_surv=6
+  m=137: worst=1.497594 (n=43), 2nd=0.158868 (n=44), surv=1, pure_surv=7
+  m=138: worst=2.373630 (n=43), 2nd=0.251800 (n=44), surv=1, pure_surv=7
+  m=139: worst=3.762115 (n=43), 2nd=0.399094 (n=44), surv=1, pure_surv=7
+  m=140: worst=5.962811 (n=43), 2nd=0.632549 (n=44), surv=1, pure_surv=7
+  m=141: worst=9.450832 (n=43), 2nd=1.002566 (n=44), surv=2, pure_surv=8
+  m=142: worst=14.979214 (n=43), 2nd=1.589029 (n=44), surv=3, pure_surv=8
+
+=== [CHECK 3] LAURENT (2008) COR. 2 TAIL AT K >= q_219 FOR m=136 ===
+  ratio in [1.367437e-76, 1.367437e-76] << 1  ==> CERTIFIED PASS!
+
+*** NEW CERTIFIED WORLD RECORD: NO NONTRIVIAL m-CYCLE FOR m <= 136 (single-min m <= 127) ***

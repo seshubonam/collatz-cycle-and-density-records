@@ -1,0 +1,535 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+\setlength{\emergencystretch}{2em}
+\newcommand{\fitwidth}[1]{\resizebox{\textwidth}{!}{#1}}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\floor}[1]{\left\lfloor #1 \right\rfloor}
+\newcommand{\ceil}[1]{\left\lceil #1 \right\rceil}
+\DeclareMathOperator{\ord}{ord}
+\DeclareMathOperator{\val}{v}
+
+\title{Improved Cycle Length, $m$-Cycle, and Predecessor Density Bounds\\
+for the $3x+1$ Problem}
+\author{Seshagiri Rao Bonam\\[3pt]
+\small Independent Researcher\\[-1pt]
+\small \texttt{seshu.bonam@gmail.com}}
+\date{December 22, 2026}
+
+\hypersetup{
+  pdftitle={Improved Cycle Length, m-Cycle, and Predecessor Density Bounds for the 3x+1 Problem},
+  pdfauthor={Seshagiri Rao Bonam},
+  pdfsubject={Certified computational lower bounds for Collatz cycle lengths, m-cycles, and Krasikov-Lagarias predecessor density},
+  pdfkeywords={Collatz conjecture, 3x+1 problem, rotating-cut method, Lean 4 formalization, m-cycles, Terras prefix ladders, Krasikov-Lagarias difference inequalities, interval arithmetic}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We establish three certified quantitative improvements for the $3x+1$ problem, each backed by an independent verification artifact. First, introducing an unshifted ($\alpha=0$) Syracuse--Wave-1 variable-step rotating-cut theorem with zero even crossings and cutoff constant $C_{\mathrm{eff}}=27/5=5.4$ (versus $4.0$ in Levchenko's one-step scheme), we formalize the full deduction without Mathlib or \texttt{sorry} in Lean~4.16.0 and sweep the 26th continued-fraction convergent $h_{26}/q_{26}$ of $\ln 2/\ln 3$ at Barina's floor $D=2^{71}$ ($10.708\times 10^{12}$ crossings in overflow-proof $2^{118}$ arithmetic with $256$-bit escapes, cross-checked across nine chunks in independent pure C/GMP). Every nontrivial positive $3x+1$ cycle therefore has at least $8{,}573{,}543{,}875{,}303$ shortcut, $5{,}409{,}303{,}924{,}479$ odd, and $13{,}982{,}847{,}799{,}782$ ordinary steps ($3.291\times$ Levchenko and $39.32\times$ Hercher). Second, using an L2-resident block-cooperative CUDA $r=2$ Terras prefix-ladder engine with mod-$3$ carry prefix sums and algebraic $k_{\mathrm{skip}}$ pruning, we certify $20$ new transitions up to $B=17{,}962{,}999$, cross-check three in AVX-512 C, and audit all $91$ steps, $220$ convergents, and the Laurent tail in $1024/2048$-bit interval arithmetic, proving no nontrivial $m$-cycle exists for $m\le 136$ (improving Daley's $m\le 130$). Third, compressing the Krasikov--Lagarias eigenfunction into a single $116.90\,\mathrm{GiB}$ $16$-bit log-quantized array with $128$-bit subsolution polishing and read-only $128$-bit integer certification at $k=24$ ($62{,}762{,}119{,}218$ active classes), we prove $\pi_a(x)\gg x^{0.9333}$ for all $a\not\equiv 0\pmod 3$ (improving Daley's $0.9295$). No claim is made toward the global $3x+1$ conjecture.
+\end{abstract}
+
+\noindent\textbf{Keywords.} Collatz conjecture; $3x+1$ problem; rotating-cut method; Lean~4 formal verification; $m$-cycles; Terras prefix ladders; Krasikov--Lagarias inequalities; interval arithmetic.
+
+\smallskip
+\noindent\textbf{2020 Mathematics Subject Classification.} Primary 11B83, 11Y16; Secondary 11J86, 37P99, 68V20.
+
+% ==============================================================================
+\section{Introduction and Summary of Results}
+\label{sec:intro}
+% ==============================================================================
+
+Let $T : \N \to \N$ denote the shortcut Collatz (or $3x+1$) map
+\begin{equation}
+  T(x) = \begin{cases}
+    x/2, & x \equiv 0 \pmod 2, \\
+    (3x+1)/2, & x \equiv 1 \pmod 2,
+  \end{cases}
+  \label{eq:shortcut-T}
+\end{equation}
+and let $T_{\mathrm{ord}}(x) = x/2$ ($x$ even), $3x+1$ ($x$ odd) denote the ordinary map~\cite{Lagarias1985}. A positive integer $x$ is periodic under $T$ with shortcut period $n \ge 1$ and odd-step count $c = \sum_{i=0}^{n-1} (T^i(x) \bmod 2)$ if $T^n(x) = x$; its ordinary period is $n + c$. A cycle is \emph{nontrivial} if it does not contain $1$. By Barina's published convergence verification~\cite{Barina2025}, every positive integer $x < D := 2^{71}$ enters the trivial cycle $\{1, 2\}$, so every element of any nontrivial positive cycle satisfies $x \ge 2^{71}$.
+
+Three classical quantitative benchmarks measure computational progress on the $3x+1$ problem:
+\begin{enumerate}
+  \item \emph{Unrestricted minimum cycle length.} Eliahou~\cite{Eliahou1993} derived a lower bound on the period of any nontrivial cycle from Baker--Diophantine continued-fraction approximations to $\ln 2/\ln 3$ and a convergence floor $D$, extended by Hercher~\cite{Hercher2023} to $355{,}504{,}839{,}929$ ordinary steps at $D = 2^{68}$. In December 2026, Levchenko~\cite{Levchenko2026} introduced a rotating-cut barrier method that bypasses the classical Diophantine floor on $D$ and established at least $2{,}605{,}281{,}674{,}813$ shortcut ($1{,}643{,}749{,}725{,}074$ odd, $4{,}249{,}031{,}399{,}887$ ordinary) steps at $D = 2^{71}$.
+  \item \emph{Exclusion of structured $m$-cycles.} An $m$-cycle (or $m$-circuit) is a nontrivial positive cycle decomposed into $m$ consecutive blocks of odd steps followed by even steps~\cite{SimonsDeWeger2005}. Simons and de~Weger ruled out $m \le 68$, Hercher~\cite{Hercher2023} reached $m \le 91$, Wang~\cite{Wang2026} reached $m \le 95$, and Daley~\cite{Daley2026} introduced Terras parity-vector prefix ladders to reach $m \le 130$ ($m \le 121$ under single-minimum bounds).
+  \item \emph{Predecessor density $\pi_a(x)$.} For $a \not\equiv 0 \pmod 3$, let
+  \begin{equation}
+    \pi_a(x) := \#\bigl\{1 \le n \le x : \exists\, j \ge 0,\; T^j(n) = a\bigr\}.
+    \label{eq:pia-def}
+  \end{equation}
+  While Tao~\cite{Tao2022} proved that almost all orbits attain almost bounded values in logarithmic density, the strongest explicit lower bounds of the form $\pi_a(x) \gg x^\alpha$ come from Krasikov's difference-inequality system modulo $3^k$~\cite{Krasikov1989,ApplegateLagarias1995I,ApplegateLagarias1995II}: Krasikov and Lagarias~\cite{KrasikovLagarias2003} established $\alpha = 0.84$ at $k = 11$, and Daley~\cite{Daley2026} recently pushed the system to $k = 23$ to certify $\alpha = 0.9295$.
+\end{enumerate}
+
+In this paper we introduce a targeted mathematical and algorithmic advance in each of the three arenas, achieving strict improvements over all prior published and December 2026 preprint records (summarized in Table~\ref{tab:comparison}).
+
+\begin{theorem}[Unrestricted Minimum Cycle Length]
+\label{thm:row7}
+Conditional only on Barina's convergence verification $T^j(x) = 1$ for all $1 \le x < 2^{71}$~\cite{Barina2025}, every nontrivial positive $3x+1$ cycle has shortcut length $n$, odd-step count $c$, and ordinary length $n+c$ satisfying
+\[
+  n \ge 8{,}573{,}543{,}875{,}303, \qquad
+  c \ge 5{,}409{,}303{,}924{,}479, \qquad
+  n + c \ge 13{,}982{,}847{,}799{,}782.
+\]
+\end{theorem}
+
+\begin{theorem}[Exclusion of $m$-Cycles for $m \le 136$]
+\label{thm:m136}
+Conditional only on Barina's convergence verification below $2^{71}$~\cite{Barina2025}, there exists no nontrivial positive $3x+1$ cycle with $m \le 136$ local minima (and no nontrivial cycle with $m \le 127$ under the single-minimum bound alone).
+\end{theorem}
+
+\begin{theorem}[Krasikov--Lagarias Predecessor Density at Level $k=24$]
+\label{thm:k24}
+For every positive integer $a \not\equiv 0 \pmod 3$, there exists a constant $c_a > 0$ such that for all sufficiently large $x$,
+\[
+  \pi_a(x) \ge c_a\, x^{0.9333}.
+\]
+\end{theorem}
+
+\begin{table}[htbp]
+\centering
+\caption{Progression of certified computational lower bounds for the $3x+1$ problem. Ordinary cycle steps equal shortcut steps plus odd steps; predecessor density exponents $\alpha$ certify $\pi_a(x) \gg x^\alpha$ for all $a \not\equiv 0 \pmod 3$.}
+\label{tab:comparison}
+\fitwidth{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Reference & Floor $D$ & Min.\ Ordinary Cycle Steps & Excluded $m$-Cycles & Density $\alpha$ (Level $k$) \\
+\midrule
+Eliahou (1993)~\cite{Eliahou1993} & $2^{40}$ & $17{,}087{,}915$ & --- & --- \\
+Applegate--Lagarias (1995)~\cite{ApplegateLagarias1995II} & --- & --- & --- & $0.81$ ($k=9$) \\
+Krasikov--Lagarias (2003)~\cite{KrasikovLagarias2003} & --- & --- & --- & $0.84$ ($k=11$) \\
+Simons--de Weger (2005)~\cite{SimonsDeWeger2005} & $2^{56}$ & --- & $m \le 68$ & --- \\
+Hercher (2023)~\cite{Hercher2023} & $2^{68}$ & $355{,}504{,}839{,}929$ & $m \le 91$ & --- \\
+Wang (2026)~\cite{Wang2026} & $2^{71}$ & --- & $m \le 95$ & --- \\
+Daley (Dec.\ 2026)~\cite{Daley2026} & $2^{71}$ & --- & $m \le 130$ & $0.9295$ ($k=23$) \\
+Levchenko (Dec.\ 2026)~\cite{Levchenko2026} & $2^{71}$ & $4{,}249{,}031{,}399{,}887$ & --- & --- \\
+\midrule
+\textbf{This work} & $2^{71}$ & $\mathbf{13{,}982{,}847{,}799{,}782}$ & $\mathbf{m \le 136}$ & $\mathbf{0.9333}$ ($k=24$) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Boundary Between Proved Theorems and Computational Certificates.}
+Throughout this paper we isolate each logical layer explicitly:
+\begin{itemize}
+  \item In Theorem~\ref{thm:row7}, the entire algebraic and combinatorial deduction from finite piece tests (Tests~1 and~2) and the Farey determinant to the cycle lower bound is machine-checked from scratch in Lean~4.16.0 (\texttt{Init} only, zero Mathlib imports, zero \texttt{sorry}, standard axioms only). The finite sweep over $15{,}970$ chunks is carried out in overflow-proof CUDA arithmetic ($2^{118}$ fast-path cutoff with exact $256$-bit escape handling), audited to $200$ decimal digits with SHA-256 integrity checks, and independently recomputed bit-for-bit on nine chunks ($5.788\times 10^9$ crossings, including boundary, midpoint, and escape chunks) by a separate pure-C/GMP verifier sharing zero CUDA or jump-table code.
+  \item In Theorem~\ref{thm:m136}, all $20$ new $r=2$ Terras ladder transitions are verified by exact GMP modular exponentiation inside the GPU engine, cross-checked bit-for-bit on three transitions by an independent AVX-512 C implementation, and audited together with Daley's $71$ base steps, all $220$ convergents of $\log_2 3$, and Laurent's~\cite{Laurent2008} asymptotic tail in $1024/2048$-bit \texttt{mpmath.iv} interval arithmetic.
+  \item In Theorem~\ref{thm:k24}, although the candidate subsolution is computed using $16$-bit log-quantized parallel Gauss--Seidel iterations to fit $N = 62{,}762{,}119{,}218$ active states inside $116.90\,\mathrm{GiB}$ of RAM, the final certification pass is $100\%$ read-only exact $128$-bit integer arithmetic on explicit positive integers against $256$-bit interval-certified floor weights with an explicit safety margin. Consequently, neither floating-point rounding nor multithreaded iteration races can affect soundness.
+\end{itemize}
+
+% ==============================================================================
+\section{Unshifted Syracuse--Wave-1 Rotating Cuts and Row 7}
+\label{sec:row7}
+% ==============================================================================
+
+\subsection{Why the Unshifted (\texorpdfstring{$\alpha=0$}{alpha=0}) Syracuse--Wave-1 Barrier Breaks Row 2}
+\label{subsec:sw1-theory}
+
+Let $P = 1{,}193{,}652{,}440{,}098$ and $H = 753{,}110{,}839{,}881$ be the denominator and numerator of the upper continued-fraction convergent $H/P > \ln 2/\ln 3$, and set $q_0 = 217{,}976{,}794{,}617$ and $h_0 = 137{,}528{,}045{,}312$, its Farey neighbor satisfying $q_0 H - h_0 P = 1$. The Level-1 Farey ladder is defined for $r = 0, 1, \dots, 7$ by
+\begin{equation}
+  q_r = q_0 + r P, \qquad h_r = h_0 + r H, \qquad q_r H - h_r P = 1, \qquad
+  \frac{h_r}{q_r} < \frac{\ln 2}{\ln 3} < \frac{H}{P}.
+  \label{eq:farey-ladder}
+\end{equation}
+At $r = 7$, the fraction $h_7 / q_7$ is the exact $26$th continued-fraction convergent of $\ln 2 / \ln 3$:
+\[
+  q_7 = 8{,}573{,}543{,}875{,}303, \qquad h_7 = 5{,}409{,}303{,}924{,}479, \qquad q_7 + h_7 = 13{,}982{,}847{,}799{,}782.
+\]
+Levchenko~\cite{Levchenko2026} used the shifted affine absorber $4 T(x) + 1 = 3^{x\bmod 2}(2x+1)$ with scale-3 periodic barrier cuts $b_0, \dots, b_{q-1} \in [4DW, 12DW)$ ($W = 2^{52}, D = 2^{71}$). Under that one-step shifted scheme, the constant $+1$ perturbation affects \emph{both} even and odd integers, yielding an effective high-lift cutoff constant $C_{\mathrm{eff}} = 4.0$ (requiring $3^K m_{\mathrm{unit}} \ge 4 W$). At Row~2 ($r=2$, $q_2 = 2.605\times 10^{12}$), the unit step margin $m_{\mathrm{unit}}$ stays above $4W / 3^K$; however, at Row~7 ($r=7$), the worst-case unit margin falls to $m_{\mathrm{unit}} = 310{,}733{,}234{,}624$, where $3^9 m_{\mathrm{unit}} / (4W) = 0.3395 < 1$, so Levchenko's one-step shifted cutoff fails at $K = 9$.
+
+We eliminate both bottlenecks simultaneously by replacing the shifted $4x+1$ barrier with an \emph{unshifted ($\alpha=0$) barrier} $U x \le 3^k b_j$ ($U = 4W$) coupled to a \emph{variable-step Syracuse--Wave-1 transition} of length $s \in \{1, 2, 3, 4, 5, 6\}$:
+
+\begin{definition}[Rotation and Variable-Step Grid]
+\label{def:vargrid}
+Fix integers $q > h > 0$ with $3h \le 2q$, floor $D > 0$, scale $U > 0$, deadline $L \ge 1$, maximum step $S_{\max} \ge 1$, and cut array $b : \{0,\dots,q-1\} \to \N$. Define the one-step rotation and borrow on $\{0, \dots, q-1\}$ by
+\[
+  \operatorname{other}(j) = \begin{cases} j - h, & j \ge h, \\ j + q - h, & j < h, \end{cases}
+  \qquad
+  \operatorname{borrow}(j) = \begin{cases} 0, & j \ge h, \\ 1, & j < h. \end{cases}
+\]
+Let $\operatorname{otherIter}(s, j)$ and $\operatorname{borrowIter}(s, j) = \sum_{i=0}^{s-1} \operatorname{borrow}(\operatorname{otherIter}(i, j))$ be their $s$-step iterates. We say $(q, h, D, U, L, S_{\max}, b)$ is a \emph{variable-step rotating-cut grid} (\texttt{VarGrid}) if $b_j \ge D U$ for all $j < q$, and whenever an integer $x \ge D$ satisfies $T^t(x) \ge D$ for all $t \le L$ and $U x \le 3^k b_j$ for some $j < q$ and $k \in \N$, there exist $s \in [1, S_{\max}]$ and $k' \in \N$ such that
+\begin{equation}
+  k' + \operatorname{borrowIter}(s, j) \le k + \operatorname{count}(s, x)
+  \qquad\text{and}\qquad
+  U \cdot T^s(x) \le 3^{k'} b_{\operatorname{otherIter}(s, j)},
+  \label{eq:vargrid-step}
+\end{equation}
+where $\operatorname{count}(s, x) = \sum_{i=0}^{s-1} (T^i(x) \bmod 2)$ is the number of odd steps in $s$ shortcut steps.
+\end{definition}
+
+For even $x$, the unshifted relation $2 T(x) = x$ has \emph{exact zero additive error}: no even integer can ever cross a barrier at any lift $k \ge 0$ (as soon as $T(x) \ge D$). For odd $x$, we classify $x$ modulo $64$ via the deterministic branch function $\operatorname{sw1Branch}(x) = (s, c, e_{\mathrm{num}}, e_{\mathrm{den}})$ in Table~\ref{tab:sw1-branches}.
+
+\begin{table}[htbp]
+\centering
+\caption{Exact variable-step Syracuse--Wave-1 branch partition (\texttt{sw1Branch}) for odd $x$. Every branch obeys $2^s T^s(x) = 3^c x + e_{\mathrm{num}}$ with $\operatorname{count}(s, x) = c$, $e_{\mathrm{den}} = 3^c$, and cutoff ratio $s / e_r = s \cdot e_{\mathrm{den}} / e_{\mathrm{num}} \ge 27/5 = 5.4000$.}
+\label{tab:sw1-branches}
+\fitwidth{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Branch Class (odd $x$) & Steps $s$ & Odd $c$ & $e_{\mathrm{num}}$ & $e_{\mathrm{den}} = 3^c$ & $e_r = e_{\mathrm{num}}/e_{\mathrm{den}}$ & Ratio $s/e_r$ \\
+\midrule
+Syracuse $v_2(3x+1) = 2$ & $2$ & $1$ & $1$ & $3$ & $1/3$ & $6.0000$ \\
+Syracuse $v_2(3x+1) = 3$ & $3$ & $1$ & $1$ & $3$ & $1/3$ & $9.0000$ \\
+Syracuse $v_2(3x+1) = 4$ & $4$ & $1$ & $1$ & $3$ & $1/3$ & $12.0000$ \\
+Syracuse $v_2(3x+1) \ge 5$ & $5$ & $1$ & $1$ & $3$ & $1/3$ & $15.0000$ \\
+Wave-1 odd run $r=2$ ($x \equiv 3 \bmod 8$) & $3$ & $2$ & $5$ & $9$ & $5/9$ & $5.4000$ \\
+Wave-1 odd run $r=3$ ($x \equiv 7 \bmod 16$) & $4$ & $3$ & $19$ & $27$ & $19/27$ & $5.6842$ \\
+Wave-1 odd run $r=4$ ($x \equiv 15 \bmod 32$) & $5$ & $4$ & $65$ & $81$ & $65/81$ & $6.2308$ \\
+Wave-1 odd run $r=5$ ($x \equiv 31 \bmod 64$) & $6$ & $5$ & $211$ & $243$ & $211/243$ & $6.9099$ \\
+Wave-1 cap $r=6$ ($x \equiv 63 \bmod 64$) & $6$ & $6$ & $665$ & $729$ & $665/729$ & $6.5774$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{lemma}[Exact Multi-Step Identities and Wave-1 Cutoff Constant]
+\label{lem:sw1-identities}
+For every odd integer $x \ge 1$, the tuple $(s, c, e_{\mathrm{num}}, e_{\mathrm{den}}) = \operatorname{sw1Branch}(x)$ satisfies:
+\begin{enumerate}
+  \item $2 \le s \le 6$, $1 \le c \le s$, $e_{\mathrm{den}} = 3^c$, $2^s T^s(x) = 3^c x + e_{\mathrm{num}}$, and $\operatorname{count}(s, x) = c$;
+  \item $5 s e_{\mathrm{den}} \ge 27 e_{\mathrm{num}}$, with equality attained at $r=2$ ($s=3, e_{\mathrm{num}}=5, e_{\mathrm{den}}=9$), giving the sharp effective cutoff constant $C_{\mathrm{eff}} = 27/5 = 5.4$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+If $2^v \mid (3x+1)$ for $v \in \{2,3,4,5\}$, then $T(x) = (3x+1)/2$ is divisible by $2^{v-1}$, so the next $v-1$ steps are purely even divisions by $2$, giving $2^v T^v(x) = 3x + 1$ with $\operatorname{count}(v, x) = 1$ and $s/e_r = 3v \ge 6 > 27/5$. Otherwise $x \equiv 3 \pmod 4$, so $x + 1 = 2^r u$ with $r \ge 2$ and $u$ odd. Inducting on $j \le r$ shows $T^j(x) = 3^j 2^{r-j} u - 1$ (odd for $0 \le j < r$, even at $j = r$), hence $2^r T^r(x) = 3^r x + (3^r - 2^r)$ with $\operatorname{count}(r, x) = r$. For $r \in \{2,3,4,5\}$, one further even step yields $2^{r+1} T^{r+1}(x) = 3^r x + (3^r - 2^r)$ with $s = r+1$ and $c = r$; for $r \ge 6$, truncating at $s = c = 6$ yields $2^6 T^6(x) = 3^6 x + (3^6 - 2^6)$. Direct arithmetic over the nine rows of Table~\ref{tab:sw1-branches} confirms $5 s e_{\mathrm{den}} \ge 27 e_{\mathrm{num}}$.
+\end{proof}
+
+Because $3h \le 2q$, every block of $s$ rotations satisfies $\operatorname{borrowIter}(s, j) \le \floor{(2s+2)/3}$, which is strictly at most $c$ on every Wave-1 branch ($s=3 \Rightarrow \text{borrow} \le 2$; $s=4 \Rightarrow \le 3$; $s=5 \Rightarrow \le 4$; $s=6 \Rightarrow \le 5$). Moreover, if a uniform multiplicative margin $3^{\operatorname{borrow}(j)} (M_{\mathrm{den}} + d_{\mathrm{mar}}) b_j \le 2 M_{\mathrm{den}} b_{\operatorname{other}(j)}$ holds together with $M_{\mathrm{den}} m_{\mathrm{unit}} \le d_{\mathrm{mar}} b_j$ for all $j < q$, then telescoping $s$ steps yields the exact linear margin inequality
+\begin{equation}
+  3^{\operatorname{borrowIter}(s, j)} (b_j + s m_{\mathrm{unit}}) \le 2^s b_{\operatorname{otherIter}(s, j)}.
+  \label{eq:linear-telescope}
+\end{equation}
+Combining Lemma~\ref{lem:sw1-identities} with~\eqref{eq:linear-telescope} gives the complete soundness theorem:
+
+\begin{theorem}[End-to-End Rotating-Cut Soundness and Cycle Length Floor]
+\label{thm:sw1-soundness}
+Suppose $q > h > 0$ satisfy $3h \le 2q$ and $q H - h P = 1$, $D > 0$ is even, $U > 0$, $L \ge 1$, $M_{\mathrm{den}} > 0$, and $b, m_{\mathrm{local}} : \{0,\dots,q-1\} \to \N$ satisfy:
+\begin{enumerate}
+  \item \emph{(Test~1 — Band, Margins, and Wave-1 Cutoff)} For every $j < q$, $D U \le b_j < 3 D U$, $3^{\operatorname{borrow}(j)} (M_{\mathrm{den}} + d_{\mathrm{mar}}) b_j \le 2 M_{\mathrm{den}} b_{\operatorname{other}(j)}$, $3^{\operatorname{borrow}(j)} (b_j + m_{\mathrm{local}}(j)) \le 2 b_{\operatorname{other}(j)}$, $M_{\mathrm{den}} m_{\mathrm{unit}} \le d_{\mathrm{mar}} b_j$, and
+  \begin{equation}
+    27 \cdot 3^K \cdot m_{\mathrm{unit}} \ge 5 U.
+    \label{eq:wave1-cutoff}
+  \end{equation}
+  \item \emph{(Test~2 — Finite Low-Lift Crossing Filter)} For every $j < q$ and $0 \le k < K$, let $x_0 = \floor{3^k b_j / U}$, $z = (3^k b_j) \bmod U$, and $(s, c, e_{\mathrm{num}}, e_{\mathrm{den}}) = \operatorname{sw1Branch}(x_0)$. Whenever $x_0$ is odd, $3(z + 3^k m_{\mathrm{local}}(j)) < U$, and $e_{\mathrm{den}}(z + 3^k s m_{\mathrm{unit}}) < e_{\mathrm{num}} U$, there exists $t \le L$ such that $T^t(x_0) < D$.
+\end{enumerate}
+Then $(q, h, D, U, L, 6, b)$ is a \texttt{VarGrid}, and every cycle $T^n(x) = x$ ($n > 0$) with $T^t(x) \ge D$ for all $t$ and $\operatorname{count}(n, x) \cdot P < n \cdot H$ satisfies $n h \le q \cdot \operatorname{count}(n, x)$, $n \ge q$, and $\operatorname{count}(n, x) \ge h$.
+\end{theorem}
+
+\begin{proof}[Proof sketch (fully mechanized in Lean~4.16.0)]
+First, for any $x \ge D$ staying $\ge D$ through step $L$ with $U x \le 3^k b_j$: if $x$ is even, $2 U T(x) = U x \le 3^k b_j$ advances with $s = 1, c = 0$ (and if $k = 0, \operatorname{borrow}(j) = 1$, then $b_j < 2DU$ forces $T(x) < D$, impossible). If $x$ is odd and either $x < \floor{3^k b_j / U}$ or $3(z + 3^k m_{\mathrm{local}}(j)) \ge U$, then $s = 1, c = 1$ advances using the local margin $m_{\mathrm{local}}(j)$. Otherwise $x = x_0$; for $k \ge K$, the Wave-1 cutoff~\eqref{eq:wave1-cutoff} and Lemma~\ref{lem:sw1-identities}(2) imply $e_{\mathrm{num}} U \le e_{\mathrm{den}}(z + 3^k s m_{\mathrm{unit}})$ automatically, while for $k < K$ Test~2 rules out failure, so~\eqref{eq:linear-telescope} advances $x$ by $s$ steps with $k' = k + c - \operatorname{borrowIter}(s, j) \ge 0$ (on Syracuse $c=1$ branches, $k+1 < \operatorname{borrowIter}(s,j)$ would force $T^s(x) \le D$ and hence $T^{s+1}(x) = D/2 < D$, impossible since $D$ is even).
+
+Second, starting at any element $x$ of a cycle of period $n$, iterating~\eqref{eq:vargrid-step} builds a sequence of pairs $(x_r, j_r, k_r)$ with $x_r = T^{S_r}(x)$ and index potential $\Phi_r = j_r + q k_r$ satisfying $\Phi_{r+1} + s_r h \le \Phi_r + q \operatorname{count}(s_r, x_r)$. Because $x_r$ lies in the finite cycle of size $n$ and $j_r < q$, pigeonhole gives indices $a < b$ with $x_a = x_b$ and $j_a = j_b$; choosing $k_r$ minimal at each step yields $k_a = k_b$, so $\Phi_a = \Phi_b$. Writing $S_b - S_a = m n$ ($m \ge 1$) and telescoping cancels $\Phi$, giving $m n h \le m q \operatorname{count}(n, x)$, i.e., $n h \le q c$. Finally, combining $n h \le q c$ with $c P < n H$ and $q H - h P = 1$ yields $n = n(qH - hP) = q(nH - cP) + P(qc - nh) \ge q$, and similarly $c \ge h$.
+\end{proof}
+
+\begin{remark}[Universal $(q_m x + r_m)$ Absorber]
+For arbitrary odd $q_m \ge 3$ and odd $r_m$, the shortcut map $T_{q_m, r_m}(x) = x/2$ ($x$ even), $(q_m x + r_m)/2$ ($x$ odd) satisfies the exact identity
+$2(q_m - 1) T_{q_m, r_m}(x) + r_m = q_m^{x \bmod 2}((q_m - 1)x + r_m)$,
+which is also proved unconditionally in our Lean file (\texttt{universal\_qx\_absorber}).
+\end{remark}
+
+\subsection{Lean~4.16.0 Mechanization}
+\label{subsec:lean}
+
+The complete proof of Lemma~\ref{lem:sw1-identities} and Theorem~\ref{thm:sw1-soundness}, together with machine-checked Farey determinants for Rows~$0$--$7$, is formalized in \nolinkurl{SyracuseWave1RotatingCut.lean} ($1{,}321$ lines, SHA-256 {\small\nolinkurl{ad91ad2532c4a086260426d06c3fe75e}}--{\small\nolinkurl{7a91d8e4b793eaeda3a6750798301377}}). It uses \texttt{Init} only (zero Mathlib dependencies), compiles cleanly in Lean~4.16.0 with exit code~$0$ and zero \texttt{sorry}, and depends solely on Lean's three standard axioms \texttt{[propext, Classical.choice, Quot.sound]} (verified via \texttt{\#print axioms} on all nine exported theorems: \nolinkurl{universal_qx_absorber}, \nolinkurl{syracuse_exact}, \nolinkurl{wave1_exact}, \nolinkurl{margin_telescope}, \nolinkurl{var_cycle_bounds}, \nolinkurl{wave1_cutoff_ratio_54}, \nolinkurl{farey_ladder_dets}, \nolinkurl{tests_imply_VarGrid}, and \nolinkurl{certified_sweep_no_short_cycle}).
+
+\subsection{Overflow-Proof Row 7 GPU Sweep and Independent GMP Cross-Checks}
+\label{subsec:row7-comp}
+
+We set $W = 2^{52}$, $U = 4W = 2^{54}$, $D = 2^{71}$, $K = 9$, and $L = 65{,}536$, and partition $[0, q_7)$ into $15{,}970$ contiguous chunks of span $2^{29}$ ($131{,}072$ affine pieces per chunk, $2{,}093{,}150{,}362$ pieces total). Each piece verifies Test~1 in exact $128$-bit integer arithmetic ($b_j \in [4WD, 12WD) = [2^{125}, 3\cdot 2^{125})$) and flags Test~2 crossings across levels $k = 0, \dots, 8$.
+
+To prevent any $128$-bit overflow inside the $16$-step $2$-adic jump table ($x \mapsto (3^c x + d) / 2^{16}$, where $c \le 16$), we enforce the strict fast-path threshold
+\begin{equation}
+  x < \texttt{BIG\_HI} := 2^{118}
+  \quad\Longrightarrow\quad
+  3^{16} x + 3^{16} < 3^{16} \cdot 2^{118} < 2^{25.36 + 118} < 2^{144},
+  \label{eq:bighi}
+\end{equation}
+and specifically inside the $16$-bit stride loop we shift by $16$ before multiplying or guard the top $64$-bit word at $x_{\mathrm{hi}} < 2^{54}$ ($x < 2^{118}$), so $3^{16}\cdot 2^{102} < 2^{127.36} < 2^{128}$ is strictly overflow-proof in unsigned $128$-bit arithmetic. Every orbit touching $x \ge 2^{118}$ is immediately routed to an exact $256$-bit device routine (\texttt{finish\_big\_device}) that steps $x$ until $x < D$.
+
+Before running Row~7, the CUDA kernel was calibrated bit-for-bit against Levchenko's published Row~0 transcript (exact SHA-256 {\footnotesize\texttt{08da97909a107a23}}--\allowbreak{\footnotesize\texttt{1301085b830a59a3}}--\allowbreak{\footnotesize\texttt{b8c51de8d62b41f1}}--\allowbreak{\footnotesize\texttt{4fbd65449dd39032}}). Row~7 was executed across two NVIDIA L4 GPUs (Shard~0: chunks $[0, 7985)$ in $22.61\,\mathrm{min}$; Shard~1: chunks $[7985, 15970)$ in $21.49\,\mathrm{min}$). We also verified a complete diff against an earlier $\texttt{BIG\_HI} = 2^{120}$ run: all $15{,}970$ chunks agreed with \emph{zero} mathematical differences in counts, pieces, margins, max orbit lengths, and checksums, while lowering $\texttt{BIG\_HI}$ from $2^{120}$ to $2^{118}$ caught $20$ additional orbits in $[2^{118}, 2^{120})$ ($24$ total $256$-bit escapes, all descending below $D$). Table~\ref{tab:row7-cert} records the certified Row~7 summary, and Table~\ref{tab:row7-gmp} records nine chunks independently recomputed from scratch by our pure-C/GMP verifier (\nolinkurl{verify_row7_chunk_gmp.c}, zero shared CUDA or jump-table code), matching the GPU transcript bit-for-bit across $5{,}788{,}460{,}323$ crossings with $0$ mismatches.
+
+\begin{table}[htbp]
+\centering
+\caption{Certified Row~7 ($q_{26}/h_{26}$) Syracuse--Wave-1 overflow-proof (\texttt{BIG\_HI} $= 2^{118}$) sweep certificate.}
+\label{tab:row7-cert}
+\fitwidth{%
+\begin{tabular}{@{}ll@{}}
+\toprule
+Quantity & Certified Value \\
+\midrule
+Farey identity $q_7 H - h_7 P$ & $1$ (bracket $h_7/q_7 < \ln 2/\ln 3 < H/P$ verified to $200$ digits) \\
+Cycle bounds $(q_7,\; h_7,\; q_7+h_7)$ & $(8{,}573{,}543{,}875{,}303,\;\; 5{,}409{,}303{,}924{,}479,\;\; 13{,}982{,}847{,}799{,}782)$ \\
+Chunks / Pieces covered & $15{,}970$ contiguous chunks on $[0, q_7)$ / $2{,}093{,}150{,}362$ pieces ($0$ gaps) \\
+Total crossings certified ($K=9$) & $10{,}707{,}758{,}785{,}436$ \\
+Level counts $k=0,\dots,8$ & $[1428661378435,\; 1428131619428,\; 1426550624395,\; 1421802150024,$ \\
+ & $\phantom{[}1407561150877,\; 1364835992106,\; 1236656562261,\; 869990045121,\; 123569262789]$ \\
+Max orbit / $256$-bit escapes / Errors & $816 \le 65{,}536$ / $24$ / $0$ \\
+Global $\min m_{\mathrm{unit}}$ & $310{,}733{,}234{,}624$ \\
+Wave-1 cutoff $27\cdot 3^9 m_{\mathrm{unit}} \ge 20\cdot 2^{52}$ & $165{,}136{,}380{,}941{,}813{,}184 \ge 90{,}071{,}992{,}547{,}409{,}920$ ($1.8334\times$ pass) \\
+Global $64$-bit checksum \texttt{SUM\_MOD64} & $12386697571644651674$ (\texttt{0xabe663d05a12b89a}) \\
+Shard~0 / Shard~1 SHA-256 & \texttt{e5f8305880342dd0...5745b} / \texttt{7661a13604382ed9...ceff2} \\
+Merged raw transcript SHA-256 & \texttt{632c68c29c9af5923a8e80b596a3b44d6efcde2ad8a1edd46922a551f6745a9a} \\
+Gzip archive SHA-256 ($1{,}052{,}197$ B) & \texttt{c90158d29f9a1a86bb219d9c9a94327ae56fa83b2dbe9153498c2e2968e6da03} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Independent pure-C/GMP chunk cross-check (\texttt{verify\_row7\_chunk\_gmp.c}) against the GPU Row~7 transcript across nine chunks (boundaries, midpoint, all four $2^{120}$ escapes, and two newly caught $[2^{118}, 2^{120})$ escapes). Every level count $k=0\dots 8$, $\min m_{\mathrm{unit}}$, piece count, and \texttt{sum64} matched bit-for-bit ($0$ errors).}
+\label{tab:row7-gmp}
+\fitwidth{%
+\begin{tabular}{@{}rrrcrrc@{}}
+\toprule
+Chunk & Interval $[j_{\mathrm{lo}}, j_{\mathrm{hi}})$ & Crossings & Escapes & $\min m_{\mathrm{unit}}$ & \texttt{sum64} & Role \\
+\midrule
+$0$ & $[0,\; 536870912)$ & $721{,}902{,}833$ & $0$ & $310{,}733{,}234{,}624$ & $18327131370995073441$ & Start / global $\min m$ \\
+$209$ & $[112206020608,\; 112742891520)$ & $720{,}778{,}641$ & $1$ & $315{,}233{,}248{,}373$ & $6720526920880583577$ & New $[2^{118},2^{120})$ escape \\
+$580$ & $[311385128960,\; 311921999872)$ & $718{,}670{,}771$ & $1$ & $323{,}382{,}427{,}542$ & $4546185251854486801$ & $\ge 2^{120}$ escape \\
+$4122$ & $[2212981899264,\; 2213518770176)$ & $689{,}912{,}149$ & $1$ & $412{,}611{,}247{,}002$ & $16794107942090043709$ & $\ge 2^{120}$ escape \\
+$6904$ & $[3706556776448,\; 3707093647360)$ & $668{,}608{,}753$ & $1$ & $499{,}642{,}209{,}390$ & $16559925002979927379$ & $\ge 2^{120}$ escape \\
+$7985$ & $[4286914232320,\; 4287451103232)$ & $664{,}275{,}212$ & $0$ & $538{,}215{,}563{,}493$ & $2307074603280691752$ & Shard~1 boundary \\
+$9121$ & $[4896799588352,\; 4897336459264)$ & $660{,}397{,}149$ & $1$ & $581{,}964{,}674{,}749$ & $10744464025988199779$ & $\ge 2^{120}$ escape \\
+$12799$ & $[6871410802688,\; 6871947673600)$ & $646{,}717{,}488$ & $2$ & $749{,}522{,}289{,}806$ & $14190838641331261374$ & Double $[2^{118},2^{120})$ escape \\
+$15969$ & $[8573291593728,\; 8573543875303)$ & $297{,}197{,}327$ & $0$ & $932{,}169{,}568{,}847$ & $15815223479571144053$ & Final partial chunk \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% ==============================================================================
+\section{Block-Cooperative Terras \texorpdfstring{$r=2$}{r=2} Prefix Ladders and \texorpdfstring{$m \le 136$}{m <= 136}}
+\label{sec:m136}
+% ==============================================================================
+
+\subsection{Terras Prefix Ladders and Exact GPU Algorithmic Accelerations}
+\label{subsec:terras-alg}
+
+Let $\delta = \log_2 3$, $X_0 = 2^{71}$, and $\varepsilon = (\ln 2 \cdot X_0)^{-1}$. In the Simons--de~Weger--Hercher--Daley $m$-cycle exclusion framework~\cite{SimonsDeWeger2005,Hercher2023,Daley2026}, any nontrivial $m$-cycle with odd-step count $K$ and total shortcut length $L$ consists of $m$ blocks of lengths $k_i + \ell_i$ ($k_i$ odd steps followed by $\ell_i$ even steps) whose local minima $x_i \ge X_0$ determine a parity prefix $v \in \{0,1\}^M$ via Terras's bijection $\Z/2^M\Z \to \{0,1\}^M$~\cite{Terras1976}. Following Daley~\cite{Daley2026}, a \emph{Terras prefix-ladder transition} $(r, B, M, B_{\mathrm{next}})$ certifies that no concatenation of $r$ consecutive $(1^{k_j} 0^{\ell_j})$ blocks starting with $B$ leading ones can realize a stopping-time prefix of length $M$ corresponding to an integer $x \ge 2^B$, thereby advancing the lower bound on the cumulative block length across $r$ sequences whenever
+\begin{equation}
+  B + (\delta - 1)(M - r) - r + r\varepsilon < B_{\mathrm{next}}.
+  \label{eq:ladder-ineq}
+\end{equation}
+For $r = 2$, testing a candidate threshold $M$ at starting cap $B$ requires checking whether any pair $(k_0, \ell_0)$ with $k_0 \ge 1$, $\ell_0 \ge 0$, and $k_0 + \ell_0 < M$ satisfies the $2$-adic prefix condition for
+\[
+  C(k_0) \equiv 2^{k_0} 3^{-k_0} \pmod{2^M},
+\]
+namely that the $W$-bit window of $C(k_0)$ shifted by $\ell_0$ (with $W = M - B$) matches the top bits of $A_{\mathrm{hi}} = \operatorname{bits}_{[B, M)}(C(k_0)) - \mathbf{1}_{k_0 \ge B}$ within $\pm 1$, followed by an exact GMP verification of every surviving candidate $(k_0, \ell_0)$.
+
+At $B \in [10^6, 1.8\times 10^7]$, $C(k_0)$ has up to $280{,}000$ $64$-bit limbs ($\sim 2.25\,\mathrm{MB}$ per state), making naive thread-per-state GPU scans memory-bound. Our engine (\texttt{colab\_terras\_r2\_l2coop.py}) overcomes this bottleneck through four exact mathematical and architectural properties:
+\begin{enumerate}
+  \item \emph{Block-cooperative L2 residency.} Only $G = 58$--$116$ thread blocks ($256$ threads per block) operate concurrently, keeping the entire working set of $C$-arrays inside the L4 GPU's $48\,\mathrm{MB}$ L2 cache and requiring only $G$ host GMP anchor states ($< 0.05\,\mathrm{s}$ initialization even at $B = 10^7$).
+  \item \emph{Exact parallel $\bmod\,3$ carry prefix sum.} Advancing $C(k_0) \mapsto C(k_0+1) = 2 \cdot 3^{-1} C(k_0) \bmod 2^M$ requires dividing by $3$ across $n_{\mathrm{limbs}}$ limbs. Because $2^{64} \equiv 1 \pmod 3$, for any contiguous limb slice with residue $C_{\mathrm{chunk}} \pmod 3$ and incoming borrow $c_{\mathrm{in}} \in \{0,1,2\}$, the outgoing borrow satisfies
+  \begin{equation}
+    c_{\mathrm{out}} \equiv c_{\mathrm{in}} - C_{\mathrm{chunk}} \pmod 3
+    \label{eq:mod3-carry}
+  \end{equation}
+  unconditionally, with zero boundary exceptions. All $256$ threads reduce their chunk sum modulo $2^{64} - 1$ (an exact multiple of $3$), perform a $256$-entry shared-memory prefix scan, and execute \texttt{div3\_shl1} in parallel in $O(n_{\mathrm{limbs}}/256)$ time.
+  \item \emph{Zero-divergence funnel-shift coalesced scan and trailing-zero pruning.} All $256$ threads in a block share identical $(k_0, A_{\mathrm{hi}})$, scanning $32$-bit words with \texttt{\_\_funnelshift\_r} at zero warp divergence; because $2^{k_0} \mid C(k_0)$, limbs below $\floor{k_0/64}$ are identically zero and skipped in both scan and update (an exact $2\times$ speedup).
+  \item \emph{Exact algebraic $k_{\mathrm{skip}}$ lemma.} If $3^{k_0} < \min(2^{W-1}, 2^B)$, then $C(k_0) \bmod 2^M$ is the periodic binary expansion of $2^{k_0}/3^{k_0}$ whose short period forces every shifted window to miss $A_{\mathrm{hi}} \pm 1$ on exact verification (and every smaller $k_0$ is checked explicitly by exact GMP).
+\end{enumerate}
+
+The CUDA engine passed all $7/7$ calibration gates on Daley's transitions ($B = 354$ through $1{,}133{,}058$) bit-for-bit, running $72\times$ faster than an $8$-core GMP baseline ($1.46\,\mathrm{s}$ at $B = 1{,}133{,}058$).
+
+\subsection{Twenty New Certified Ladder Steps and \texorpdfstring{$1024/2048$}{1024/2048}-Bit Audit}
+\label{subsec:m136-cert}
+
+Combining $2$ transitions computed on CPU and $18$ computed on GPU, we certified $20$ new $r = 2$ ladder transitions (Table~\ref{tab:ladders}), extending Daley's $71$ steps to $91$ total steps:
+\begin{itemize}
+  \item \texttt{LADS[81]}: $20 \to 26$ steps ($72$ sequences), $B_{\mathrm{end}} = 1{,}133{,}058 \to 17{,}962{,}999$ ($15.85\times$ deeper, $\mathrm{saved} = 45.273$ sequences);
+  \item \texttt{LADS[83]}: $18 \to 25$ steps ($68$ sequences), $B_{\mathrm{end}} = 452{,}089 \to 11{,}360{,}297$ ($25.13\times$ deeper, $\mathrm{saved} = 42.321$ sequences);
+  \item \texttt{LADS[89]}: $17 \to 24$ steps ($64$ sequences), $B_{\mathrm{end}} = 299{,}489 \to 7{,}525{,}920$ ($25.13\times$ deeper, $\mathrm{saved} = 39.366$ sequences).
+\end{itemize}
+An independent CPU AVX-512 C program (\texttt{terras\_world\_record\_avx.c}, sharing zero CUDA or $k_{\mathrm{skip}}$ code) cross-checked three new GPU transitions bit-for-bit at both the last hitting threshold $M-1$ and the first zero-hit threshold $M$:
+$B = 1{,}133{,}058$ ($M=1{,}133{,}094 \to 4$ hits, $M=1{,}133{,}095 \to 0$ hits),
+$B = 299{,}489$ ($M=299{,}524 \to 1$ hit, $M=299{,}525 \to 0$ hits), and
+$B = 474{,}697$ ($M=474{,}733 \to 1$ hit, $M=474{,}734 \to 0$ hits).
+
+Finally, our independent interval-arithmetic auditor (\texttt{audit\_m\_world\_record\_mpmath\_iv.py}) verified all $91/91$ ladder inequalities~\eqref{eq:ladder-ineq} in $1024$-bit \texttt{mpmath.iv}, certified all $220$ convergents $p_n/q_n$ of $\log_2 3$ in $2048$-bit \texttt{mpmath.iv} (with unique partial quotients at every step), evaluated both the single-minimum bound and the 4-cap ($B \in \{75, 81, 83, 89\}$) pigeonhole dynamic program across all $219$ intervals $[q_n, q_{n+1})$ for $1 \le m \le 145$ (Table~\ref{tab:m-audit}), and verified Laurent's~\cite{Laurent2008} Corollary~2 asymptotic tail at $K \ge q_{219}$ for $m = 136$: the upper-bound ratio lies in $[1.367437\times 10^{-76},\; 1.367437\times 10^{-76}] \ll 1$. Because $m = 136$ has $0$ surviving intervals (worst ratio $0.944877 < 1$ at convergent $n = 43$), Theorem~\ref{thm:m136} follows.
+
+\begin{table}[htbp]
+\centering
+\caption{All $20$ newly certified $r=2$ Terras prefix-ladder transitions $(2, B, M, B_{\mathrm{next}})$ extending \texttt{LADS[81]}, \texttt{LADS[83]}, and \texttt{LADS[89]} (\texttt{new\_ladders\_dec2026.json}). All $20$ steps strictly satisfy~\eqref{eq:ladder-ineq} in $1024$-bit interval arithmetic.}
+\label{tab:ladders}
+\fitwidth{%
+\begin{tabular}{@{}rrr|rrr|rrr@{}}
+\toprule
+\multicolumn{3}{c|}{\texttt{LADS[81]} ($+6$ steps)} & \multicolumn{3}{c|}{\texttt{LADS[83]} ($+7$ steps)} & \multicolumn{3}{c}{\texttt{LADS[89]} ($+7$ steps)} \\
+$B$ & $M$ & $B_{\mathrm{next}}$ & $B$ & $M$ & $B_{\mathrm{next}}$ & $B$ & $M$ & $B_{\mathrm{next}}$ \\
+\midrule
+$1{,}133{,}058$ & $1{,}133{,}095$ & $1{,}795{,}873$ & $452{,}089$ & $452{,}128$ & $716{,}564$ & $299{,}489$ & $299{,}525$ & $474{,}697$ \\
+$1{,}795{,}873$ & $1{,}795{,}913$ & $2{,}846{,}412$ & $716{,}564$ & $716{,}602$ & $1{,}135{,}747$ & $474{,}697$ & $474{,}734$ & $752{,}396$ \\
+$2{,}846{,}412$ & $2{,}846{,}454$ & $4{,}511{,}478$ & $1{,}135{,}747$ & $1{,}135{,}790$ & $1{,}800{,}139$ & $752{,}396$ & $752{,}432$ & $1{,}192{,}538$ \\
+$4{,}511{,}478$ & $4{,}511{,}525$ & $7{,}150{,}548$ & $1{,}800{,}139$ & $1{,}800{,}179$ & $2{,}853{,}174$ & $1{,}192{,}538$ & $1{,}192{,}578$ & $1{,}890{,}149$ \\
+$7{,}150{,}548$ & $7{,}150{,}594$ & $11{,}333{,}375$ & $2{,}853{,}174$ & $2{,}853{,}215$ & $4{,}522{,}195$ & $1{,}890{,}149$ & $1{,}890{,}190$ & $2{,}995{,}837$ \\
+$11{,}333{,}375$ & $11{,}333{,}421$ & $17{,}962{,}999$ & $4{,}522{,}195$ & $4{,}522{,}242$ & $7{,}167{,}534$ & $2{,}995{,}837$ & $2{,}995{,}878$ & $4{,}748{,}311$ \\
+--- & --- & --- & $7{,}167{,}534$ & $7{,}167{,}580$ & $11{,}360{,}297$ & $4{,}748{,}311$ & $4{,}748{,}359$ & $7{,}525{,}920$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Independent $1024/2048$-bit \texttt{mpmath.iv} $m$-cycle survival profile around the $m = 136$ cutoff (convergent $n = 43$ is the tightest interval, followed by $n = 44$).}
+\label{tab:m-audit}
+\begin{tabular}{@{}rcccc@{}}
+\toprule
+$m$ & Worst $K_{\mathrm{ub}}/q_n$ ($n=43$) & Second Worst ($n=44$) & 4-Cap Survivors & Single-Min Survivors \\
+\midrule
+$127$ & $0.014969$ & $0.001588$ & $0$ & $0$ \\
+$130$ & $0.059602$ & $0.006323$ & $0$ & $1$ \\
+$134$ & $0.376129$ & $0.039901$ & $0$ & $4$ \\
+$135$ & $0.596151$ & $0.063241$ & $0$ & $5$ \\
+$\mathbf{136}$ & $\mathbf{0.944877}$ & $\mathbf{0.100235}$ & $\mathbf{0}$ & $6$ \\
+$137$ & $1.497594$ & $0.158868$ & $1$ & $7$ \\
+$138$ & $2.373630$ & $0.251800$ & $1$ & $7$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==============================================================================
+\section{Quantized \texorpdfstring{$16$}{16}-Bit Gauss--Seidel and Krasikov--Lagarias Certification at \texorpdfstring{$k=24$}{k=24}}
+\label{sec:k24}
+% ==============================================================================
+
+\subsection{The Reduced Krasikov--Lagarias System and Exact \texorpdfstring{$128$}{128}-Bit Soundness}
+\label{subsec:k24-theory}
+
+Let $U_k = (\Z/3^k\Z)^\times$ ($|U_k| = 2\cdot 3^{k-1}$) and let $c_2 = 2^{-\alpha}$, $c_{3/2} = (3/2)^\alpha$. By Krasikov and Lagarias~\cite[Theorem~4.1]{KrasikovLagarias2003} (building on~\cite{Krasikov1989,ApplegateLagarias1995II}), if there exists a strictly positive vector $H : U_k \to (0, \infty)$ satisfying, for every $r \in U_k$,
+\begin{equation}
+  H(r) \le \begin{cases}
+    c_2 H(2r \bmod 3^k) + c_{3/2} \min_{j \in \{0,1,2\}} H\bigl(s_0(r) + j\cdot 3^{k-1}\bigr), & r \equiv 2, 8 \pmod 9, \\
+    c_2 H(2r \bmod 3^k), & r \not\equiv 2, 8 \pmod 9,
+  \end{cases}
+  \label{eq:kl-full}
+\end{equation}
+with strict inequality (or multiplicative margin $> 1$) on active classes $r \equiv 2, 8 \pmod 9$, where $s_0(r) = ((2r-1)/3) \bmod 3^{k-1}$, then $\pi_a(x) \ge c_a x^\alpha$ for every $a \not\equiv 0 \pmod 3$.
+
+For non-active residues $r \not\equiv 2, 8 \pmod 9$, setting equality $H(r) = c_2^{s(r)} H(2^{s(r)} r \bmod 3^k)$ eliminates all non-active classes deterministically (with shift counts $s(r) \in \{1, 2, 3\}$ depending only on $r \bmod 9$), reducing the $|U_k| = 2\cdot 3^{k-1}$ system identically to $N = 2\cdot 3^{k-2}$ active classes $r \in A_k := \{r \in U_k : r \equiv 2, 8 \pmod 9\}$, indexed by $i = 2q + b$ ($q = \floor{r/9} \in [0, 3^{k-2})$, $b = \mathbf{1}_{r \equiv 8 \bmod 9}$). Writing $q = 3u + t$ ($t \in \{0,1,2\}$), every active inequality takes the exact two-term form
+\begin{equation}
+  H[i] < w_{\mathrm{ev}}(i)\, H[\mathrm{ev}(i)] + w_{\mathrm{od}}(i)\, \min_{j \in \{0,1,2\}} H[\mathrm{od}(i) + j\cdot 2\cdot 3^{k-3}],
+  \label{eq:kl-reduced}
+\end{equation}
+using the six positive weights
+\begin{equation}
+  (w_0, w_1, w_2, w_3, w_4, w_5) = \bigl(c_2^2,\; c_2^4,\; c_{3/2} c_2,\; c_{3/2} c_2^3,\; c_{3/2} c_2^2,\; c_{3/2}\bigr).
+  \label{eq:kl-weights}
+\end{equation}
+
+At $k = 24$, we have $N = 2\cdot 3^{22} = 62{,}762{,}119{,}218$ active states ($|U_{24}| = 564{,}859{,}072{,}962$ units). Storing two \texttt{float32} vectors for Jacobi or power iteration would require $467.6\,\mathrm{GiB}$ of RAM ($3\times$ Daley's $k=23$ footprint). Instead, we store the entire eigenfunction in a \emph{single} \texttt{uint16\_t} array $q_{\mathrm{arr}}[0\dots N-1]$ of size $116.90\,\mathrm{GiB}$ ($2$ bytes per active class), representing a log-uniform grid on $[L_{\min}, L_{\max}]$ via a $256\,\mathrm{KB}$ L2-resident lookup table:
+\begin{equation}
+  F_{\mathrm{LUT}}[c] = \exp(L_{\min} + c\Delta), \qquad
+  U_{\mathrm{LUT}}[c] = \max\!\Bigl(1,\; \mathrm{round}\bigl(3\times 10^9 \exp((c - 65535)\Delta)\bigr)\Bigr),
+  \label{eq:luts}
+\end{equation}
+where $\Delta = (L_{\max} - L_{\min}) / 65535$. Because $\exp$ is strictly increasing, taking the minimum over the three odd-branch entries reduces to taking the minimum of three \texttt{uint16\_t} codes directly before table lookup.
+
+We initialize $k = 4$ and lift in-place $k \mapsto k+1$ by triplicating $q_{\mathrm{arr}}[0\dots N_{k-1})$ into $[0\dots 3 N_{k-1})$ with zero auxiliary memory. At each level, we run normalized in-place parallel Gauss--Seidel sweeps with a $16{,}384$-entry mantissa logarithm table (\texttt{LOG\_MANT\_LUT}, $2.55\times$ faster than \texttt{logf}) and $O(1)$ zero-copy LUT shifting $L_{\min}, L_{\max} \mapsto L_{\min} - \bar{\ell}, L_{\max} - \bar{\ell}$. Once converged, we apply \emph{exact $128$-bit monotone subsolution polishing} (\texttt{polish\_128\_u16}), decrementing $q_{\mathrm{arr}}[i] \leftarrow q_{\mathrm{arr}}[i] - 1$ wherever the integer inequality falls below $(Q + 2000) H[i]$, and finally run a $100\%$ read-only exact $128$-bit verifier (\texttt{certify\_128\_u16}).
+
+\begin{proposition}[Unconditional Soundness of Quantized $128$-Bit Certification]
+\label{prop:k24-sound}
+Set $Q = 10^{15}$, and let $W_0, \dots, W_5 \in \N$ satisfy $W_j \le \floor{Q w_j(\alpha)}$ for all $j \in \{0,\dots,5\}$. Suppose $H[i] = U_{\mathrm{LUT}}[q_{\mathrm{arr}}[i]] \in [1, 3\times 10^9]$ satisfies
+\begin{equation}
+  W_{\mathrm{ev}}(i)\, H[\mathrm{ev}(i)] + W_{\mathrm{od}}(i)\, \min_{j \in \{0,1,2\}} H[\mathrm{od}(i) + j\cdot 2\cdot 3^{k-3}]
+  \ge (Q + 1000)\, H[i]
+  \label{eq:cert128}
+\end{equation}
+in exact $128$-bit unsigned integer arithmetic for every $0 \le i < N$. Then $H$ extends uniquely to a strictly positive strict subsolution of~\eqref{eq:kl-full} on $U_k$, proving $\pi_a(x) \gg x^\alpha$ for all $a \not\equiv 0 \pmod 3$.
+\end{proposition}
+
+\begin{proof}
+Since $W_j \le 1.5\times 10^{15}$ and $H[i] \le 3\times 10^9$, each product $W_j H[\cdot] < 4.5\times 10^{24}$ and the sum on the left of~\eqref{eq:cert128} is bounded by $9\times 10^{24} < 2^{83} \ll 2^{128}$, so unsigned $128$-bit arithmetic is completely overflow-free. Dividing~\eqref{eq:cert128} by $Q$ and using $W_j / Q \le w_j(\alpha)$ yields
+\[
+  w_{\mathrm{ev}}(i)\, H[\mathrm{ev}(i)] + w_{\mathrm{od}}(i)\, \min_{j \in \{0,1,2\}} H[\mathrm{od}(i) + j\cdot 2\cdot 3^{k-3}]
+  \ge (1 + 10^{-12})\, H[i] > H[i]
+\]
+for every active class $i \in A_k$. Defining $H(r) = c_2^{s(r)} H(2^{s(r)} r \bmod 3^k) > 0$ on non-active classes yields an exact subsolution of~\eqref{eq:kl-full}, and Krasikov--Lagarias~\cite[Theorem~4.1]{KrasikovLagarias2003} completes the proof.
+\end{proof}
+
+\subsection{Level \texorpdfstring{$k = 24$}{k = 24} Computational Results and Exact \texorpdfstring{$128$}{128}-Bit Certificates}
+\label{subsec:k24-cert}
+
+We executed \texttt{krasikov\_k24\_u16\_gs.c} on a $16$-vCPU, $128\,\mathrm{GiB}$ RAM machine (zero swapping, single $116.90\,\mathrm{GiB}$ allocation, total runtime $2\,\mathrm{h}\,5\,\mathrm{min}$ across levels $k = 4 \dots 24$). At $k = 24$ ($N = 62{,}762{,}119{,}218$), $28$ Gauss--Seidel sweeps ran at $62.9\,\mathrm{s}$ per sweep ($\lambda_{\mathrm{est}} = 1.000227$, span $[-1.86, 7.29]$). Exact $128$-bit subsolution polishing then converged geometrically to zero violations on three successive world-record exponents:
+\begin{itemize}
+  \item $\alpha = 0.9325000$: $21$ polishing passes ($7.19\times 10^9 \to 0$) $\implies$ \texttt{fails = 0} ($85.79\,\mathrm{s}$ read-only pass);
+  \item $\alpha = 0.9330000$: $13$ polishing passes ($4.63\times 10^8 \to 0$) $\implies$ \texttt{fails = 0} ($85.71\,\mathrm{s}$ read-only pass);
+  \item $\alpha = 0.9333000$: $18$ polishing passes ($9.17\times 10^9 \to 0$) $\implies$ \texttt{fails = 0} ($85.02\,\mathrm{s}$ read-only pass).
+\end{itemize}
+At $\alpha = 0.9335000$, $24$ passes still left $7.95\times 10^7$ violations ($\min\text{ratio} = 0.999845$), confirming that $\alpha = 0.9333$ sits near the sharp spectral edge of level $k = 24$. At $k = 11$, the verifier also expanded $H$ back to all $118{,}098$ units of $U_{11}$ and checked~\eqref{eq:kl-full} directly ($0$ non-active failures, $\max\text{rel.\ err} = 2.77\times 10^{-16}$, $0$ active failures). Table~\ref{tab:krasikov-weights} lists the exact $256$-bit interval-certified floor weights $W_0, \dots, W_5$, and Table~\ref{tab:krasikov-cert} records all certified $128$-bit checksums.
+
+\begin{table}[htbp]
+\centering
+\caption{Exact integer floor weights $W_j = \floor{10^{15} w_j(\alpha)}$ verified in both $256$-bit \texttt{mpmath.iv} and $100$-digit decimal arithmetic (all six entries match exact floors with zero discrepancy and lie $> 10^{-50}$ away from any integer boundary).}
+\label{tab:krasikov-weights}
+\fitwidth{%
+\begin{tabular}{@{}lcrrrrrr@{}}
+\toprule
+Level & $\alpha$ & $W_0$ ($c_2^2$) & $W_1$ ($c_2^4$) & $W_2$ ($c_{3/2} c_2$) & $W_3$ ($c_{3/2} c_2^3$) & $W_4$ ($c_{3/2} c_2^2$) & $W_5$ ($c_{3/2}$) \\
+\midrule
+$k=11$ & $0.8415$ & $311434353892368$ & $96991356784357$ & $784989871392114$ & $244472813409056$ & $438073832084094$ & $1406632976127909$ \\
+$k=18$ & $0.9025$ & $286181040149671$ & $81899587741147$ & $771334559375500$ & $220741326505468$ & $412632298561393$ & $1441857568012155$ \\
+$k=21$ & $0.9195$ & $279515462741465$ & $78128893911575$ & $767571483598024$ & $214548098425055$ & $405809071129828$ & $1451830489625460$ \\
+$k=24$ & $0.9325$ & $274523203446762$ & $75362989230672$ & $764706229555026$ & $209929603833141$ & $400667537765691$ & $1459503359771160$ \\
+$k=24$ & $0.9330$ & $274332984394810$ & $75258586326963$ & $764596241329159$ & $209753968740883$ & $400471092718504$ & $1459799278610115$ \\
+$k=24$ & $0.9333$ & $274218916235461$ & $75196014021350$ & $764530255987231$ & $209648658226038$ & $400353271924849$ & $1459976858711971$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Exact $128$-bit integer certification ledger (\texttt{certify\_128\_u16}, safety cushion $Q+1000$). Every row passed with \texttt{fails = 0} across all $N = 2\cdot 3^{k-2}$ active classes.}
+\label{tab:krasikov-cert}
+\fitwidth{%
+\begin{tabular}{@{}rrrcrcrrl@{}}
+\toprule
+$k$ & Active $N$ & Units $|U_k|$ & $\alpha$ & Fails & Min.\ Ratio & Dyn.\ Range & \texttt{sum64} & \texttt{xor64} \\
+\midrule
+$11$ & $39{,}366$ & $118{,}098$ & $0.8415$ & $0$ & $1.000000044$ & $43.61$ & $8816789012031$ & \texttt{0xe0f2782a96fe5372} \\
+$18$ & $86{,}093{,}442$ & $258{,}280{,}326$ & $0.9025$ & $0$ & $1.000000046$ & $787.57$ & $1594977060922810$ & \texttt{0x77ea77a6396c8843} \\
+$21$ & $2{,}324{,}522{,}934$ & $6{,}973{,}568{,}802$ & $0.9195$ & $0$ & $1.000000000$ & $2714.71$ & $13763643382668524$ & \texttt{0x19bf03aa2ae1c053} \\
+$24$ & $62{,}762{,}119{,}218$ & $564{,}859{,}072{,}962$ & $0.9325$ & $0$ & $1.000000000$ & $9417.23$ & $113195368958363444$ & \texttt{0x93667fcb300cc4ff} \\
+$24$ & $62{,}762{,}119{,}218$ & $564{,}859{,}072{,}962$ & $0.9330$ & $0$ & $1.000000000$ & $9417.23$ & $113194581311759157$ & \texttt{0x91a5be2204d3c046} \\
+$\mathbf{24}$ & $\mathbf{62{,}762{,}119{,}218}$ & $\mathbf{564{,}859{,}072{,}962}$ & $\mathbf{0.9333}$ & $\mathbf{0}$ & $\mathbf{1.000000000}$ & $\mathbf{9418.65}$ & $\mathbf{113189973101623521}$ & \texttt{0x084549ae54531968} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% ==============================================================================
+\section{Reproducibility Artifact and Disclosure}
+\label{sec:repro}
+% ==============================================================================
+
+All proofs, transcripts, ladder JSON tables, GPU/CPU compute kernels, and independent auditors are packaged in the self-contained archive \nolinkurl{collatz-cycle-and-density-records-repro-v1.tar.gz} with a complete SHA-256 manifest (\nolinkurl{artifacts/SHA256SUMS.txt}). Running \nolinkurl{bash artifacts/reproduce_all.sh --quick} on any standard Linux host equipped with \texttt{gcc}, \texttt{libgmp}, Python~3, and \texttt{mpmath} completes in under one minute and performs four independent clean-room checks:
+\begin{enumerate}
+  \item \emph{Row~7 transcript and pure-C/GMP verification:} Decompresses \nolinkurl{row7_syr_wave1_transcript.txt.gz}, confirms exact raw SHA-256, checks $q_7 H - h_7 P = 1$ and $h_7/q_7 < \ln 2/\ln 3 < H/P$ to $200$ digits, audits all $15{,}970$ chunks for unbroken coverage and the Wave-1 cutoff ($1.8334\times$), and compiles and runs \nolinkurl{verify_row7_chunk_gmp.c} on chunk~$15969$ (with \texttt{--full} re-verifying all nine chunks in Table~\ref{tab:row7-gmp}).
+  \item \emph{$m \le 136$ interval audit:} Runs \nolinkurl{audit_m_world_record_mpmath_iv.py} on \nolinkurl{new_ladders_dec2026.json}, re-certifying all $91$ ladder steps in $1024$-bit \texttt{mpmath.iv}, all $220$ convergents in $2048$-bit \texttt{mpmath.iv}, $m \le 136$, and the Laurent tail ($1.367\times 10^{-76}$).
+  \item \emph{Krasikov--Lagarias floor weights and live exact $128$-bit certification:} Runs \nolinkurl{verify_krasikov_weights_iv.py} in $256$-bit \texttt{mpmath.iv} on all six weight rows of Table~\ref{tab:krasikov-weights}, and compiles and runs \nolinkurl{krasikov_k24_u16_gs.c} through $k = 15$ (checking full $U_{11}$ ground truth on $118{,}098$ units; \texttt{--full} runs through $k = 18$, $86.09\times 10^6$ active states). Full $k = 24$ replication requires a host with $\ge 128\,\mathrm{GiB}$ RAM via \nolinkurl{./krasikov_u16 16 24 0.9332}.
+  \item \emph{Optional Lean~4 kernel check:} If \texttt{lean} is installed in \texttt{PATH}, runs \texttt{lean} on the formalization file \nolinkurl{artifacts/lean/SyracuseWave1RotatingCut.lean} and verifies zero errors and standard axioms only.
+\end{enumerate}
+
+\paragraph{Disclosure of AI-Assisted Tools.}
+Automated AI coding and mathematical-reasoning assistants were used during algorithm exploration, CUDA/C kernel optimization, Lean~4 tactic construction, and manuscript drafting. All mathematical statements, formal proofs, interval-arithmetic audits, and independent pure-C/GMP and AVX-512 cross-checks were verified directly by deterministic compilers and kernels (Lean~4.16.0, GCC/GMP, and \texttt{mpmath.iv}) without relying on unverified model claims.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,17 @@
+=== Krasikov-Lagarias 16-Bit Log-GS World-Record Certifier (threads=4, max_k=15, alpha24=0.933200) ===
+  Allocated SINGLE 0.01 GiB uint16_t array (N_final=3188646)
+[LEVEL k= 4] N=          18 alpha=0.688000 it=15 rmin=1.0007733 rmax=1.0009834 span=[-0.54,0.48] [0.03s, tot=0.0s]
+[LEVEL k= 5] N=          54 alpha=0.733000 it=15 rmin=1.0002642 rmax=1.0005372 span=[-0.71,0.78] [0.01s, tot=0.0s]
+[LEVEL k= 6] N=         162 alpha=0.760000 it=15 rmin=1.0000053 rmax=1.0009195 span=[-0.85,1.01] [0.01s, tot=0.1s]
+[LEVEL k= 7] N=         486 alpha=0.782000 it=15 rmin=1.0001581 rmax=1.0005320 span=[-0.93,1.28] [0.01s, tot=0.1s]
+[LEVEL k= 8] N=        1458 alpha=0.802500 it=15 rmin=1.0000826 rmax=1.0008376 span=[-1.05,1.58] [0.01s, tot=0.1s]
+[LEVEL k= 9] N=        4374 alpha=0.816500 it=17 rmin=0.9998559 rmax=1.0004052 span=[-1.12,1.89] [0.01s, tot=0.1s]
+[LEVEL k=10] N=       13122 alpha=0.829000 it=17 rmin=0.9999837 rmax=1.0006627 span=[-1.18,2.19] [0.02s, tot=0.1s]
+[LEVEL k=11] N=       39366 alpha=0.841500 it=20 rmin=0.9998754 rmax=1.0004718 span=[-1.26,2.52] [0.03s, tot=0.1s]
+  [POLISH k=11 alpha=0.841500 pass= 3] lowered=0
+  [CERT-128-U16 k=11 N=39366 alpha=0.8415000] fails=0 min_ratio=1.000000005 q=[3541,61706] dyn=43.60 sum64=8853039617057 xor64=0xafd9c5b7a1faf00a [0.00s] ==> 100% CERTIFIED PASS
+  [FULL-Uk GROUND TRUTH k=11, 118098 units] na_fails=0 (max_rel_err=3.04e-16), act_fails=0, min_act_ratio=1.000000005
+[LEVEL k=12] N=      118098 alpha=0.852800 it=21 rmin=0.9998578 rmax=1.0005001 span=[-1.33,2.85] [0.03s, tot=0.2s]
+[LEVEL k=13] N=      354294 alpha=0.862600 it=21 rmin=0.9998591 rmax=1.0005676 span=[-1.40,3.20] [0.07s, tot=0.2s]
+[LEVEL k=14] N=     1062882 alpha=0.872000 it=33 rmin=0.9998960 rmax=1.0005660 span=[-1.47,3.54] [0.30s, tot=0.5s]
+[LEVEL k=15] N=     3188646 alpha=0.880900 it=45 rmin=0.9997665 rmax=1.0005572 span=[-1.52,3.90] [0.95s, tot=1.5s]
