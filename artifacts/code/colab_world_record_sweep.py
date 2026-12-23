@@ -192,7 +192,7 @@ __device__ static inline void verify_piece_margins(const Poly &a, const Poly &b,
         u128 diff = u128_sub(u128_shl(b.c[i], 1), u128_mul64(a.c[i], g));
         if (i128_neg(diff)) G = u128_add(G, u128_mul64(diff, wt[i]));
     }
-    if (i128_neg(G)) { *err_flag = 4; return; }
+    if (i128_neg(G) || G.hi != 0ULL) { *err_flag = 4; return; }
     U m_local = G.lo / g;
     out_m_local = m_local;
 
@@ -389,10 +389,12 @@ __global__ void sweep_levchenko_kernel(const BlockPieces * __restrict__ bps, U n
                 #pragma unroll
                 for (int k = 0; k < K; ++k) {
                     U r = pow3[k];
-                    U rf = r * f;
-                    U z = rf & MASK4W;
+                    U rf_lo = r * f;
+                    U rf_hi = __umul64hi(r, f);
+                    U z = rf_lo & MASK4W;
                     if (z >= W_VAL && z + r * m <= 2ULL * W_VAL) {
-                        u128 x = u128_add(u128_mul64(a_hi, r), u128_from(rf >> 54));
+                        U rf_shr54 = (rf_lo >> 54) | (rf_hi << 10);
+                        u128 x = u128_add(u128_mul64(a_hi, r), u128_from(rf_shr54));
                         if (x.hi < D_HI || x.hi >= pow3[K] * D_HI) l_err = 6;
                         l_cnt[k] += 1;
                         l_sum += x.lo;
@@ -506,15 +508,18 @@ __global__ void sweep_syr_wave1_fast_kernel(const BlockPieces * __restrict__ bps
                 #pragma unroll
                 for (int k = 0; k < K; ++k) {
                     U r = pow3[k];
-                    U rf = r * f;
-                    U z = rf & MASK4W;
+                    U rf_lo = r * f;
+                    U rf_hi = __umul64hi(r, f);
+                    U z = rf_lo & MASK4W;
                     if (z < E_THIRD) {
-                        u128 x = u128_add(u128_mul64(a_hi, r), u128_from(rf >> 54));
+                        U rf_shr54 = (rf_lo >> 54) | (rf_hi << 10);
+                        u128 x = u128_add(u128_mul64(a_hi, r), u128_from(rf_shr54));
                         U xlo = x.lo;
                         if (xlo & 1ULL) {
                             U rm_loc = r * m_local;
                             if (z + rm_loc < E_THIRD) {
-                                uint32_t v = __ffsll((long long)(3ULL * xlo + 1ULL)) - 1;
+                                U tx1_lo = 3ULL * xlo + 1ULL;
+                                uint32_t v = (tx1_lo == 0ULL) ? 5U : (uint32_t)(__ffsll((long long)tx1_lo) - 1);
                                 if (v > 5) v = 5;
                                 bool crosses = true;
                                 if (v >= 2) {
@@ -522,7 +527,8 @@ __global__ void sweep_syr_wave1_fast_kernel(const BlockPieces * __restrict__ bps
                                     U rm_syr = r * ((U)v * m_unit);
                                     if (z + rm_syr >= E_THIRD) crosses = false;
                                 } else {
-                                    uint32_t r_run = __ffsll((long long)(~(xlo))) - 1;
+                                    U nxlo = ~xlo;
+                                    uint32_t r_run = (nxlo == 0ULL) ? 6U : (uint32_t)(__ffsll((long long)nxlo) - 1);
                                     if (r_run > 6) r_run = 6;
                                     U s_steps = S_W[r_run];
                                     U rm_w = r * (s_steps * m_unit);

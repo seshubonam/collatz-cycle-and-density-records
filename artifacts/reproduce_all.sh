@@ -22,7 +22,7 @@ if [[ "${MODE}" == "--quick" ]]; then
     "${BIN_DIR}/verify_row7_chunk" 8573291593728 8573543875303 "${THREADS}" \
         | tee "${LOG_DIR}/02_row7_gmp_crosscheck.log"
     grep -q "err=0" "${LOG_DIR}/02_row7_gmp_crosscheck.log"
-    grep -q "sum64=15815223479571144053" "${LOG_DIR}/02_row7_gmp_crosscheck.log"
+    grep -q "sum64=15815223489842153845" "${LOG_DIR}/02_row7_gmp_crosscheck.log"
 elif [[ "${MODE}" == "--full" ]]; then
     : > "${LOG_DIR}/02_row7_gmp_crosscheck.log"
     for pair in \

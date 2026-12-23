@@ -4,12 +4,12 @@ This directory contains the complete, self-contained verification package accomp
 
 ## Directory Layout
 
-- `lean/SyracuseWave1RotatingCut.lean`: Zero-`sorry`, zero-Mathlib (`Init`-only) Lean `v4.16.0` proof of the unshifted Syracuse--Wave-1 variable-step rotating-cut theorem (`tests_imply_VarGrid` and `certified_sweep_no_short_cycle`), universal $(q_m x + r_m)$ affine absorber, and Farey determinants for Rows `0..7`.
-- `data/row7_syr_wave1_transcript.txt.gz`: Complete canonical overflow-proof (`BIG_HI = 2^118`) Row~7 (`q_26 / h_26`) transcript covering all `15,970` contiguous chunks on `[0, 8,573,543,875,303)`.
+- `lean/SyracuseWave1RotatingCut.lean`: Zero-`sorry`, zero-warning, zero-Mathlib (`Init`-only) Lean `v4.37.1` proof of the unshifted Syracuse--Wave-1 variable-step rotating-cut theorem (`tests_imply_VarGrid`, `certified_sweep_no_short_cycle`, and per-slot generalizations `tests_imply_VarGrid_slot`, `certified_sweep_no_short_cycle_slot`), universal $(q_m x + r_m)$ affine absorber, and Farey determinants for Rows `0..7`.
+- `data/row7_syr_wave1_transcript.txt.gz`: Complete canonical v1.1 overflow-proof (`128`-bit `r * f`, `BIG_HI = 2^118`) Row~7 (`q_26 / h_26`) transcript covering all `15,970` contiguous chunks on `[0, 8,573,543,875,303)`.
 - `data/new_ladders_dec2026.json`: All `20` newly certified `r = 2` Terras prefix-ladder transitions extending `LADS[81]`, `LADS[83]`, and `LADS[89]`.
 - `code/verify_row7_transcript.py`: Standalone Python stdlib 200-digit transcript, SHA-256, coverage, and Wave-1 cutoff auditor.
-- `code/verify_row7_chunk_gmp.c`: Independent pure-C/GMP chunk verifier (zero shared CUDA or jump-table code).
-- `code/colab_world_record_sweep.py`: Overflow-proof (`BIG_HI = 2^118`, 256-bit escape handler) CUDA rotating-cut engine.
+- `code/verify_row7_chunk_gmp.c`: Independent pure-C/GMP chunk verifier with exact `128`-bit `r * f`, `192`-bit identity check, and arbitrary-precision `mpz_t` verification (zero shared CUDA or jump-table code).
+- `code/colab_world_record_sweep.py`: Overflow-proof (exact `128`-bit `r * f` via `__umul64hi`, `BIG_HI = 2^118`, `256`-bit escape handler) CUDA rotating-cut engine.
 - `code/audit_m_world_record_mpmath_iv.py`: Independent 1024/2048-bit `mpmath.iv` auditor for all `91` ladder steps, `220` convergents of $\log_2 3$, `m <= 136`, and Laurent (2008) Corollary~2 tail.
 - `code/colab_terras_r2_l2coop.py`: L2-resident block-cooperative CUDA `r = 2` Terras engine.
 - `code/terras_world_record_avx.c`: Independent CPU AVX-512 Terras transition cross-checker.

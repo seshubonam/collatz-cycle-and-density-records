@@ -36,6 +36,13 @@ Christian Hercher.
 \newblock {\em Journal of Integer Sequences}, 26, 2023.
 \newblock Article 23.3.5.
 
+\bibitem{ElJaouhari2026}
+Naoufal~El Jaouhari.
+\newblock Uniform {Syracuse} atoms and exact density regularity with
+  quantitative {Collatz} predecessor counts.
+\newblock Preprint, Zenodo, October 2026.
+\newblock Unrefereed preprint, \url{https://doi.org/10.5281/zenodo.23377671}.
+
 \bibitem{Krasikov1989}
 Ilia Krasikov.
 \newblock How many numbers satisfy the {$3x+1$} conjecture?
@@ -52,6 +59,13 @@ Jeffrey~C. Lagarias.
 \newblock The {$3x+1$} problem and its generalizations.
 \newblock {\em American Mathematical Monthly}, 92(1):3--23, 1985.
 
+\bibitem{Lau2026}
+Kenny Lau.
+\newblock Explicit positive lower density for the {Collatz} conjecture.
+\newblock Hexagon preprint \texttt{hexagon:2610.00249v2}, October 2026.
+\newblock Formalized in Lean~4 using Axiom Math AxiomProver,
+  \url{https://hexagonmath.org/2610.00249v2}.
+
 \bibitem{Laurent2008}
 Michel Laurent.
 \newblock Linear forms in two logarithms and interpolation determinants {II}.
@@ -63,6 +77,13 @@ P.~Levchenko.
   {Collatz} cycles.
 \newblock Preprint, Zenodo, December 2026.
 \newblock Unrefereed preprint, \url{https://doi.org/10.5281/zenodo.25468477}.
+
+\bibitem{Mazur2026}
+Lech Mazur.
+\newblock Explicit positive-density {Collatz} convergence in logarithmic time.
+\newblock Preprint, ProofAtlas.ai, September 2026.
+\newblock Unrefereed preprint,
+  \url{https://proofatlas.ai/papers/positive-density-log-time-collatz/Mazur_Explicit_Positive_Density_Collatz_Convergence_in_Logarithmic_Time_v2.pdf}.
 
 \bibitem{SimonsDeWeger2005}
 John Simons and Benne de~Weger.

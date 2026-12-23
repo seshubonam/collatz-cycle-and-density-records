@@ -159,8 +159,8 @@ int main(int argc, char **argv) {
     #pragma omp parallel num_threads(nthreads) reduction(+:tot_sum,tot_pieces) reduction(min:min_mu) reduction(|:any_err)
     {
         U l_cnt[9] = {0};
-        mpz_t v, tmp, z;
-        mpz_inits(v, tmp, z, NULL);
+        mpz_t v, tmp, z, z_aj, z_prod, z_q;
+        mpz_inits(v, tmp, z, z_aj, z_prod, z_q, NULL);
 
         #pragma omp for schedule(dynamic, 16)
         for (U bid = 0; bid < n_blocks; bid++) {
@@ -207,30 +207,49 @@ int main(int argc, char **argv) {
                 tot_pieces++;
                 if (m_unit < min_mu) min_mu = m_unit;
 
+                int mpz_checked_k[9] = {0};
                 for (U off = 0; off < len; off++) {
                     u128 aj = (off == 0) ? a.c[0] : poly_shift(a, off).c[0];
                     U f = (U)aj & MASK4W;
                     u128 a_hi = aj >> 54;
                     for (int k = 0; k < K; k++) {
                         U r = POW3[k];
-                        U rf = r * f;
-                        U zz = rf & MASK4W;
+                        u128 rf = (u128)r * (u128)f;
+                        U zz = (U)rf & MASK4W;
                         if (zz < E_THIRD) {
-                            u128 x = a_hi * r + (rf >> 54);
+                            u128 x = a_hi * (u128)r + (rf >> 54);
+                            /* Exact 192-bit identity check on EVERY candidate: r * aj == x * 2^54 + zz */
+                            u128 r_lo = (u128)(U)aj * (u128)r;
+                            u128 r_hi = (u128)(U)(aj >> 64) * (u128)r + (r_lo >> 64);
+                            u128 l_lo = ((u128)(U)x << 54) + (u128)zz;
+                            u128 l_hi = ((u128)(U)(x >> 64) << 54) + (l_lo >> 64);
+                            if ((U)r_lo != (U)l_lo || r_hi != l_hi) { any_err = 8; }
                             U xlo = (U)x;
                             if (xlo & 1ULL) {
                                 if (zz + r * m_local < E_THIRD) {
-                                    int v2 = __builtin_ctzll(3ULL * xlo + 1ULL);
+                                    U tx1_lo = 3ULL * xlo + 1ULL;
+                                    int v2 = (tx1_lo == 0ULL) ? 5 : __builtin_ctzll(tx1_lo);
                                     if (v2 > 5) v2 = 5;
                                     int crosses = 1;
                                     if (v2 >= 2) {
                                         if (zz + r * ((U)v2 * m_unit) >= E_THIRD) crosses = 0;
                                     } else {
-                                        int r_run = __builtin_ctzll(~xlo);
+                                        U nxlo = ~xlo;
+                                        int r_run = (nxlo == 0ULL) ? 6 : __builtin_ctzll(nxlo);
                                         if (r_run > 6) r_run = 6;
                                         if (zz + r * (S_W[r_run] * m_unit) >= E_W[r_run]) crosses = 0;
                                     }
                                     if (crosses) {
+                                        if (!mpz_checked_k[k]) {
+                                            /* Direct arbitrary-precision GMP mpz_t verification of floor(3^k * aj / 2^54) */
+                                            mpz_set_ui(z_aj, (unsigned long)(U)(aj >> 64));
+                                            mpz_mul_2exp(z_aj, z_aj, 64);
+                                            mpz_add_ui(z_aj, z_aj, (unsigned long)(U)aj);
+                                            mpz_mul_ui(z_prod, z_aj, (unsigned long)r);
+                                            mpz_tdiv_q_2exp(z_q, z_prod, 54);
+                                            if (mpz_to_u128(z_q) != x) { any_err = 9; }
+                                            mpz_checked_k[k] = 1;
+                                        }
                                         l_cnt[k]++;
                                         tot_sum += xlo;
                                         if (!verify_descends_pure(x, z)) any_err = 4;
@@ -245,7 +264,7 @@ int main(int argc, char **argv) {
         }
         #pragma omp critical
         for (int k = 0; k < K; k++) tot_cnt[k] += l_cnt[k];
-        mpz_clears(v, tmp, z, NULL);
+        mpz_clears(v, tmp, z, z_aj, z_prod, z_q, NULL);
     }
 
     U total = 0;

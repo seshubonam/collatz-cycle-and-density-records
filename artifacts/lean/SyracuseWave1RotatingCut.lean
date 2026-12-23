@@ -106,7 +106,7 @@ theorem universal_qx_absorber (qm rm x : Nat) (hq : qm % 2 = 1) (hr : rm % 2 = 1
             rw [Nat.mul_comm 2 (qm - 1), Nat.mul_assoc]
       _ = (qm - 1) * x := by rw [hdiv]
   · have hx1 : x % 2 = 1 := by omega
-    simp [Tqr, hx, hx1]
+    simp [Tqr, hx1]
     have hodd : (qm * x + rm) % 2 = 0 := by
       have h1 : (qm * x) % 2 = 1 := by
         rw [Nat.mul_mod, hq, hx1]
@@ -1308,6 +1308,362 @@ theorem certified_sweep_no_short_cycle
     (tests_imply_VarGrid (by cases q with | zero => simp at det | succ _ => exact Nat.succ_pos _) hD hDeven hU hL h32 hMden hband_lo hband_hi hstep hlocal hunit hcut htest2)
     det hn ha hloop high
 
+/-- Per-slot generalization of margin_telescope_linear:
+    Uses only the local slot bound Mden * mu <= dmar * b j at the starting slot j,
+    matching the per-piece m_unit_piece(j) checked in the CUDA and GMP verifiers. -/
+theorem margin_telescope_linear_slot {q h Mden dmar mu : Nat} {b : Nat → Nat}
+    (hh : h < q) (hMden : 0 < Mden)
+    (hstep : ∀ j < q, 3 ^ borrow h j * (Mden + dmar) * b j ≤ 2 * Mden * b (other q h j))
+    {s j : Nat} (hs : 1 ≤ s) (hj : j < q)
+    (hunit_j : Mden * mu ≤ dmar * b j) :
+    3 ^ borrowIter q h s j * b j + 3 ^ borrowIter q h s j * (s * mu)
+      ≤ 2 ^ s * b (otherIter q h s j) := by
+  have htel := margin_telescope hh hstep s j hj
+  have hbern := bernoulli_nat Mden dmar s
+  have hMpos : 0 < Mden ^ s := Nat.pow_pos hMden
+  have hs1 : Mden ^ s = Mden ^ (s - 1) * Mden := by
+    obtain ⟨m, rfl⟩ : ∃ m, s = m + 1 := ⟨s - 1, by omega⟩
+    simp [Nat.pow_succ]
+  have hleft :
+      Mden ^ s * (3 ^ borrowIter q h s j * b j + 3 ^ borrowIter q h s j * (s * mu))
+      ≤ 3 ^ borrowIter q h s j * (Mden + dmar) ^ s * b j := by
+    rw [Nat.mul_add]
+    have hterm1 : Mden ^ s * (3 ^ borrowIter q h s j * b j) = 3 ^ borrowIter q h s j * Mden ^ s * b j := by
+      rw [← Nat.mul_assoc, Nat.mul_comm (Mden ^ s), Nat.mul_assoc]
+    have hterm2 :
+        Mden ^ s * (3 ^ borrowIter q h s j * (s * mu))
+        ≤ 3 ^ borrowIter q h s j * (s * dmar * Mden ^ (s - 1)) * b j := by
+      have hmul := Nat.mul_le_mul_left (3 ^ borrowIter q h s j * s * Mden ^ (s - 1)) hunit_j
+      have eL :
+          Mden ^ s * (3 ^ borrowIter q h s j * (s * mu))
+          = (3 ^ borrowIter q h s j * s * Mden ^ (s - 1)) * (Mden * mu) := by
+        rw [hs1]; ac_rfl
+      have eR :
+          (3 ^ borrowIter q h s j * s * Mden ^ (s - 1)) * (dmar * b j)
+          = 3 ^ borrowIter q h s j * (s * dmar * Mden ^ (s - 1)) * b j := by
+        ac_rfl
+      rw [eL, ← eR]; exact hmul
+    have hsum := Nat.add_le_add (Nat.le_of_eq hterm1) hterm2
+    have hcomb :
+        3 ^ borrowIter q h s j * Mden ^ s * b j + 3 ^ borrowIter q h s j * (s * dmar * Mden ^ (s - 1)) * b j
+        = 3 ^ borrowIter q h s j * (Mden ^ s + s * dmar * Mden ^ (s - 1)) * b j := by
+      rw [← Nat.add_mul, ← Nat.mul_add]
+    have hbm :
+        3 ^ borrowIter q h s j * (Mden ^ s + s * dmar * Mden ^ (s - 1)) * b j
+        ≤ 3 ^ borrowIter q h s j * (Mden + dmar) ^ s * b j :=
+      Nat.mul_le_mul_right (b j) (Nat.mul_le_mul_left (3 ^ borrowIter q h s j) hbern)
+    exact Nat.le_trans hsum (by rw [hcomb]; exact hbm)
+  have hchain :
+      Mden ^ s * (3 ^ borrowIter q h s j * b j + 3 ^ borrowIter q h s j * (s * mu))
+      ≤ Mden ^ s * (2 ^ s * b (otherIter q h s j)) := by
+    have eR : 2 ^ s * Mden ^ s * b (otherIter q h s j) = Mden ^ s * (2 ^ s * b (otherIter q h s j)) := by
+      rw [Nat.mul_comm (2 ^ s) (Mden ^ s), Nat.mul_assoc]
+    rw [← eR]
+    exact Nat.le_trans hleft htel
+  exact Nat.le_of_mul_le_mul_left hchain hMpos
+
+/-- Per-slot End-to-End Soundness Glue Theorem:
+    Exact match for the per-piece m_unit_piece(j) <= floor(dmar * b j / Mden) used in CUDA and GMP. -/
+theorem tests_imply_VarGrid_slot
+    {q h D U L K Mden dmar : Nat} {b m_local m_unit : Nat → Nat}
+    (hq : 0 < q) (hD : 0 < D) (hDeven : D % 2 = 0) (hU : 0 < U) (hL : 1 ≤ L)
+    (h32 : 3 * h ≤ 2 * q) (hMden : 0 < Mden)
+    (hband_lo : ∀ j < q, D * U ≤ b j)
+    (hband_hi : ∀ j < q, b j < 3 * D * U)
+    (hstep : ∀ j < q, 3 ^ borrow h j * (Mden + dmar) * b j ≤ 2 * Mden * b (other q h j))
+    (hlocal : ∀ j < q, 3 ^ borrow h j * (b j + m_local j) ≤ 2 * b (other q h j))
+    (hunit : ∀ j < q, Mden * m_unit j ≤ dmar * b j)
+    (hcut : ∀ j < q, 5 * U ≤ 27 * 3 ^ K * m_unit j)
+    (htest2 : ∀ j < q, ∀ k < K,
+      let x := 3 ^ k * b j / U
+      let z := 3 ^ k * b j % U
+      let (s, _, e_num, e_den) := sw1Branch x
+      x % 2 = 1 →
+      3 * (z + 3 ^ k * m_local j) < U →
+      e_den * (z + 3 ^ k * (s * m_unit j)) < e_num * U →
+      ∃ t ≤ L, iter T t x < D) :
+    VarGrid q h D U L 6 b := by
+  have hh : h < q := by omega
+  have hplain : ∀ j < q, 3 ^ borrow h j * b j ≤ 2 * b (other q h j) := by
+    intro j hj
+    have hs := hstep j hj
+    have h1 : Mden * (3 ^ borrow h j * b j) ≤ 3 ^ borrow h j * (Mden + dmar) * b j := by
+      have hm := Nat.mul_le_mul_right (b j) (Nat.mul_le_mul_left (3 ^ borrow h j) (Nat.le_add_right Mden dmar))
+      have heq : Mden * (3 ^ borrow h j * b j) = 3 ^ borrow h j * Mden * b j := by
+        rw [← Nat.mul_assoc, Nat.mul_comm Mden, Nat.mul_assoc]
+      rw [heq]; exact hm
+    have h2 : Mden * (3 ^ borrow h j * b j) ≤ Mden * (2 * b (other q h j)) := by
+      have heq : 2 * Mden * b (other q h j) = Mden * (2 * b (other q h j)) := by
+        rw [Nat.mul_comm 2 Mden, Nat.mul_assoc]
+      rw [← heq]; exact Nat.le_trans h1 hs
+    exact Nat.le_of_mul_le_mul_left h2 hMden
+  refine ⟨hD, hU, hh, hband_lo, ?_⟩
+  intro x j k hj ha hle
+  by_cases hpar : x % 2 = 0
+  · have ⟨hev_val, hev_cnt⟩ := even_step_exact hpar
+    by_cases hkb : borrow h j ≤ k
+    · refine ⟨1, by decide, by decide, k - borrow h j, ?_, ?_⟩
+      · simp only [borrowIter, hev_cnt]; omega
+      · simp only [iter, otherIter]
+        have hstep_j := hplain j hj
+        have h2 : 2 * (U * T x) ≤ 2 * (3 ^ (k - borrow h j) * b (other q h j)) := by
+          have hk_split : 3 ^ k = 3 ^ (k - borrow h j) * 3 ^ borrow h j := by
+            rw [← Nat.pow_add]; congr 1; omega
+          calc
+            2 * (U * T x) = U * (2 * T x) := by rw [← Nat.mul_assoc, Nat.mul_comm 2 U, Nat.mul_assoc]
+            _ = U * x := by rw [hev_val]
+            _ ≤ 3 ^ k * b j := hle
+            _ = 3 ^ (k - borrow h j) * (3 ^ borrow h j * b j) := by rw [hk_split, Nat.mul_assoc]
+            _ ≤ 3 ^ (k - borrow h j) * (2 * b (other q h j)) := Nat.mul_le_mul_left _ hstep_j
+            _ = 2 * (3 ^ (k - borrow h j) * b (other q h j)) := by
+                  rw [← Nat.mul_assoc, Nat.mul_comm _ 2, Nat.mul_assoc]
+        exact Nat.le_of_mul_le_mul_left h2 (by decide : 0 < 2)
+    · exfalso
+      have hk0 : k = 0 := by unfold borrow at hkb; split at hkb <;> omega
+      have hb1 : borrow h j = 1 := by unfold borrow at hkb ⊢; split at hkb <;> simp_all
+      have hstep_j := hplain j hj
+      rw [hb1, Nat.pow_one] at hstep_j
+      have hhi := hband_hi (other q h j) (move_one hj hh).1
+      rw [hk0, Nat.pow_zero, Nat.one_mul] at hle
+      have htx_lt : 2 * U * T x < 2 * U * D := by
+        have h1 : 2 * U * T x = U * x := by
+          rw [Nat.mul_assoc, Nat.mul_comm U (T x), ← Nat.mul_assoc, Nat.mul_comm 2 (T x)]
+          have : T x * 2 * U = U * (2 * T x) := by rw [Nat.mul_comm (T x) 2, Nat.mul_comm _ U]
+          rw [this, hev_val]
+        have h3 : 3 * b j < 3 * (2 * U * D) := by
+          have : 2 * b (other q h j) < 2 * (3 * D * U) := Nat.mul_lt_mul_of_pos_left hhi (by decide : 0 < 2)
+          have e1 : 2 * (3 * D * U) = 3 * (2 * U * D) := by ac_rfl
+          omega
+        have hbj_lt : b j < 2 * U * D := Nat.lt_of_mul_lt_mul_left h3
+        exact Nat.lt_of_le_of_lt (by rw [h1]; exact hle) hbj_lt
+      have hltD : T x < D := Nat.lt_of_mul_lt_mul_left htx_lt
+      have hgeD : D ≤ T x := by simpa [iter] using ha 1 (by omega)
+      omega
+  · have ho : x % 2 = 1 := by omega
+    let qx := 3 ^ k * b j / U
+    let z := 3 ^ k * b j % U
+    have hdivmod : U * qx + z = 3 ^ k * b j := Nat.div_add_mod (3 ^ k * b j) U
+    have hz_lt : z < U := Nat.mod_lt (3 ^ k * b j) hU
+    have hx_le_qx : x ≤ qx := by
+      have : U * x < U * (qx + 1) := by rw [Nat.mul_add, Nat.mul_one]; omega
+      have hlt : x < qx + 1 := Nat.lt_of_mul_lt_mul_left this
+      omega
+    by_cases hx_lt : x < qx
+    · have ⟨hod_val, hod_cnt⟩ := odd_step_exact ho
+      have hb_le1 : borrow h j ≤ 1 := by unfold borrow; split <;> omega
+      refine ⟨1, by decide, by decide, k + 1 - borrow h j, ?_, ?_⟩
+      · simp only [borrowIter, hod_cnt]; omega
+      · simp only [iter, otherIter]
+        have hstep_j := hplain j hj
+        have hux_plus : U * x + U ≤ 3 ^ k * b j := by
+          have : U * (x + 1) ≤ U * qx := Nat.mul_le_mul_left U hx_lt
+          rw [Nat.mul_add, Nat.mul_one] at this
+          omega
+        have hk_split : 3 ^ (k + 1) = 3 ^ (k + 1 - borrow h j) * 3 ^ borrow h j := by
+          rw [← Nat.pow_add]; congr 1; omega
+        have h2 : 2 * (U * T x) ≤ 2 * (3 ^ (k + 1 - borrow h j) * b (other q h j)) := by
+          calc
+            2 * (U * T x) = U * (2 * T x) := by rw [← Nat.mul_assoc, Nat.mul_comm 2 U, Nat.mul_assoc]
+            _ = U * (3 * x + 1) := by rw [hod_val]
+            _ = 3 * (U * x) + U := by rw [Nat.mul_add, Nat.mul_one, ← Nat.mul_assoc, Nat.mul_comm U 3, Nat.mul_assoc]
+            _ ≤ 3 * (U * x + U) := by omega
+            _ ≤ 3 * (3 ^ k * b j) := Nat.mul_le_mul_left 3 hux_plus
+            _ = 3 ^ (k + 1) * b j := by rw [← Nat.mul_assoc, Nat.pow_succ, Nat.mul_comm (3 ^ k) 3]
+            _ = 3 ^ (k + 1 - borrow h j) * (3 ^ borrow h j * b j) := by rw [hk_split, Nat.mul_assoc]
+            _ ≤ 3 ^ (k + 1 - borrow h j) * (2 * b (other q h j)) := Nat.mul_le_mul_left _ hstep_j
+            _ = 2 * (3 ^ (k + 1 - borrow h j) * b (other q h j)) := by
+                  rw [← Nat.mul_assoc, Nat.mul_comm _ 2, Nat.mul_assoc]
+        exact Nat.le_of_mul_le_mul_left h2 (by decide : 0 < 2)
+    · have hxeq : x = qx := by omega
+      by_cases hloc_ok : U ≤ 3 * (z + 3 ^ k * m_local j)
+      · have ⟨hod_val, hod_cnt⟩ := odd_step_exact ho
+        have hb_le1 : borrow h j ≤ 1 := by unfold borrow; split <;> omega
+        refine ⟨1, by decide, by decide, k + 1 - borrow h j, ?_, ?_⟩
+        · simp only [borrowIter, hod_cnt]; omega
+        · simp only [iter, otherIter]
+          have hlj := hlocal j hj
+          have hk_split : 3 ^ (k + 1) = 3 ^ (k + 1 - borrow h j) * 3 ^ borrow h j := by
+            rw [← Nat.pow_add]; congr 1; omega
+          have h3ux : 3 * (U * x) + U ≤ 3 ^ (k + 1) * (b j + m_local j) := by
+            have h1 : 3 * (U * x) + 3 * z = 3 ^ (k + 1) * b j := by
+              rw [hxeq, ← Nat.mul_add, hdivmod, ← Nat.mul_assoc, Nat.pow_succ, Nat.mul_comm (3 ^ k) 3]
+            have h2 : 3 ^ (k + 1) * m_local j = 3 * (3 ^ k * m_local j) := by
+              rw [Nat.pow_succ, Nat.mul_comm (3 ^ k) 3, Nat.mul_assoc]
+            rw [Nat.mul_add, h2]
+            omega
+          have h2 : 2 * (U * T x) ≤ 2 * (3 ^ (k + 1 - borrow h j) * b (other q h j)) := by
+            calc
+              2 * (U * T x) = U * (2 * T x) := by rw [← Nat.mul_assoc, Nat.mul_comm 2 U, Nat.mul_assoc]
+              _ = U * (3 * x + 1) := by rw [hod_val]
+              _ = 3 * (U * x) + U := by rw [Nat.mul_add, Nat.mul_one, ← Nat.mul_assoc, Nat.mul_comm U 3, Nat.mul_assoc]
+              _ ≤ 3 ^ (k + 1) * (b j + m_local j) := h3ux
+              _ = 3 ^ (k + 1 - borrow h j) * (3 ^ borrow h j * (b j + m_local j)) := by rw [hk_split, Nat.mul_assoc]
+              _ ≤ 3 ^ (k + 1 - borrow h j) * (2 * b (other q h j)) := Nat.mul_le_mul_left _ hlj
+              _ = 2 * (3 ^ (k + 1 - borrow h j) * b (other q h j)) := by
+                    rw [← Nat.mul_assoc, Nat.mul_comm _ 2, Nat.mul_assoc]
+          exact Nat.le_of_mul_le_mul_left h2 (by decide : 0 < 2)
+      · have hspec := sw1Branch_spec ho
+        generalize hbr : sw1Branch x = br at hspec
+        rcases br with ⟨s, c, e_num, e_den⟩
+        dsimp only at hspec
+        obtain ⟨hs2, hs6, hc1, heden, hratio, hval, hcnt, hcases⟩ := hspec
+        have hmargin_ok : e_num * U ≤ e_den * (z + 3 ^ k * (s * m_unit j)) := by
+          by_cases hkK : K ≤ k
+          · have hpow_le : 3 ^ K ≤ 3 ^ k := Nat.pow_le_pow_right (by decide : 0 < 3) hkK
+            have h5 : 5 * (e_num * U) ≤ 5 * (e_den * (z + 3 ^ k * (s * m_unit j))) := by
+              have h1 : 5 * (e_num * U) = e_num * (5 * U) := by
+                rw [← Nat.mul_assoc, Nat.mul_comm 5 e_num, Nat.mul_assoc]
+              have h2 : e_num * (5 * U) ≤ e_num * (27 * 3 ^ K * m_unit j) :=
+                Nat.mul_le_mul_left e_num (hcut j hj)
+              have h3 : e_num * (27 * 3 ^ K * m_unit j) ≤ (27 * e_num) * (3 ^ k * m_unit j) := by
+                have eA : e_num * (27 * 3 ^ K * m_unit j) = (27 * e_num) * (3 ^ K * m_unit j) := by
+                  simp only [Nat.mul_assoc]
+                  rw [← Nat.mul_assoc e_num 27, Nat.mul_comm e_num 27, Nat.mul_assoc 27 e_num]
+                rw [eA]
+                exact Nat.mul_le_mul_left (27 * e_num) (Nat.mul_le_mul_right (m_unit j) hpow_le)
+              have h4 : (27 * e_num) * (3 ^ k * m_unit j) ≤ (5 * s * e_den) * (3 ^ k * m_unit j) :=
+                Nat.mul_le_mul_right _ hratio
+              have h5e : (5 * s * e_den) * (3 ^ k * m_unit j) = 5 * (e_den * (3 ^ k * (s * m_unit j))) := by
+                simp only [Nat.mul_assoc]
+                have : s * (e_den * (3 ^ k * m_unit j)) = e_den * (3 ^ k * (s * m_unit j)) := by
+                  rw [← Nat.mul_assoc s e_den, Nat.mul_comm s e_den, Nat.mul_assoc e_den s,
+                      ← Nat.mul_assoc s (3 ^ k), Nat.mul_comm s (3 ^ k), Nat.mul_assoc (3 ^ k) s]
+                rw [this]
+              have h6 : 5 * (e_den * (3 ^ k * (s * m_unit j))) ≤ 5 * (e_den * (z + 3 ^ k * (s * m_unit j))) :=
+                Nat.mul_le_mul_left 5 (Nat.mul_le_mul_left e_den (Nat.le_add_left _ _))
+              exact Nat.le_trans (by rw [h1]; exact h2) (Nat.le_trans h3 (Nat.le_trans h4 (by rw [h5e]; exact h6)))
+            exact Nat.le_of_mul_le_mul_left h5 (by decide : 0 < 5)
+          · by_cases hm : e_num * U ≤ e_den * (z + 3 ^ k * (s * m_unit j))
+            · exact hm
+            · exfalso
+              have hk_lt : k < K := by omega
+              have ht2 := htest2 j hj k hk_lt
+              have hqx_eq : 3 ^ k * b j / U = x := hxeq.symm
+              have hz_eq : 3 ^ k * b j % U = z := rfl
+              dsimp only at ht2
+              rw [hqx_eq, hz_eq, hbr] at ht2
+              dsimp only at ht2
+              obtain ⟨t, htL, hltD⟩ := ht2 ho (by omega) (by omega)
+              have hgeD := ha t (by omega)
+              omega
+        have hkb : borrowIter q h s j ≤ k + c := by
+          rcases hcases with ⟨hc1_eq, he1_eq⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+          · subst hc1_eq; subst he1_eq
+            by_cases hok : borrowIter q h s j ≤ k + 1
+            · exact hok
+            · exfalso
+              have htel0 : 3 ^ borrowIter q h s j * b j ≤ 2 ^ s * b (otherIter q h s j) := by
+                have hm := margin_telescope_linear_slot hh hMden hstep (by omega : 1 ≤ s) hj (hunit j hj)
+                omega
+              have hhi := hband_hi (otherIter q h s j) (move_iter hh s j hj).1
+              have hpow_ge : 3 ^ (k + 2) ≤ 3 ^ borrowIter q h s j :=
+                Nat.pow_le_pow_right (by decide : 0 < 3) (by omega)
+              have h3b_lt : 3 * (3 ^ (k + 1) * b j) < 3 * (2 ^ s * D * U) := by
+                have h1 : 3 * (3 ^ (k + 1) * b j) = 3 ^ (k + 2) * b j := by
+                  rw [Nat.pow_succ 3 (k + 1)]; ac_rfl
+                have h2 : 3 ^ (k + 2) * b j ≤ 3 ^ borrowIter q h s j * b j := Nat.mul_le_mul_right _ hpow_ge
+                have h3 : 2 ^ s * b (otherIter q h s j) < 2 ^ s * (3 * D * U) :=
+                  Nat.mul_lt_mul_of_pos_left hhi (Nat.pow_pos (by decide : 0 < 2))
+                have h4 : 2 ^ s * (3 * D * U) = 3 * (2 ^ s * D * U) := by ac_rfl
+                omega
+              have h3k1_lt : 3 ^ (k + 1) * b j < 2 ^ s * D * U := Nat.lt_of_mul_lt_mul_left h3b_lt
+              have h3x_lt : U * (3 * x) < U * (2 ^ s * D) := by
+                have h1 : U * (3 * x) ≤ 3 ^ (k + 1) * b j := by
+                  have h3hle := Nat.mul_le_mul_left 3 hle
+                  have eL : U * (3 * x) = 3 * (U * x) := by ac_rfl
+                  have eR : 3 * (3 ^ k * b j) = 3 ^ (k + 1) * b j := by
+                    rw [Nat.pow_succ 3 k]; ac_rfl
+                  rw [eL, ← eR]; exact h3hle
+                have h2 : 2 ^ s * D * U = U * (2 ^ s * D) := by ac_rfl
+                omega
+              have h3x : 3 * x < 2 ^ s * D := Nat.lt_of_mul_lt_mul_left h3x_lt
+              have hts_le : iter T s x ≤ D := by
+                have hle2 : 2 ^ s * iter T s x ≤ 2 ^ s * D := by
+                  rw [hval, Nat.pow_one]; omega
+                exact Nat.le_of_mul_le_mul_left hle2 (Nat.pow_pos (by decide : 0 < 2))
+              have hge_s := ha s (by omega)
+              have hts_eq : iter T s x = D := by omega
+              have hts1 : iter T (s + 1) x = D / 2 := by
+                have h1 : iter T (s + 1) x = T (iter T s x) := by
+                  simpa [iter] using iter_add T s 1 x
+                rw [h1, hts_eq]
+                simp [T, hDeven]
+              have hge_s1 := ha (s + 1) (by omega)
+              rw [hts1] at hge_s1
+              omega
+          · have hb := (borrowIter_wave1_bounds hj h32).1; omega
+          · have hb := (borrowIter_wave1_bounds hj h32).2.1; omega
+          · have hb := (borrowIter_wave1_bounds hj h32).2.2.1; omega
+          · have hb := (borrowIter_wave1_bounds hj h32).2.2.2; omega
+          · have hb := (borrowIter_wave1_bounds hj h32).2.2.2; omega
+        refine ⟨s, by omega, hs6, k + c - borrowIter q h s j, by rw [hcnt]; omega, ?_⟩
+        have hlin := margin_telescope_linear_slot hh hMden hstep (by omega : 1 ≤ s) hj (hunit j hj)
+        have hk_split : 3 ^ (k + c) = 3 ^ (k + c - borrowIter q h s j) * 3 ^ borrowIter q h s j := by
+          rw [← Nat.pow_add]; congr 1; omega
+        have h2s :
+            2 ^ s * (U * iter T s x)
+            ≤ 2 ^ s * (3 ^ (k + c - borrowIter q h s j) * b (otherIter q h s j)) := by
+          have hlhs : 2 ^ s * (U * iter T s x) = 3 ^ c * (U * x) + e_num * U := by
+            calc
+              2 ^ s * (U * iter T s x) = U * (2 ^ s * iter T s x) := by
+                rw [← Nat.mul_assoc, Nat.mul_comm (2 ^ s) U, Nat.mul_assoc]
+              _ = U * (3 ^ c * x + e_num) := by rw [hval]
+              _ = 3 ^ c * (U * x) + e_num * U := by
+                rw [Nat.mul_add, ← Nat.mul_assoc, Nat.mul_comm U (3 ^ c), Nat.mul_assoc, Nat.mul_comm U e_num]
+          have hmid :
+              3 ^ c * (U * x) + e_num * U
+              ≤ 3 ^ (k + c) * b j + 3 ^ (k + c) * (s * m_unit j) := by
+            rw [heden] at hmargin_ok
+            have h1 : 3 ^ c * (U * x) + 3 ^ c * z = 3 ^ (k + c) * b j := by
+              rw [hxeq, ← Nat.mul_add, hdivmod, ← Nat.mul_assoc, Nat.pow_add, Nat.mul_comm (3 ^ k) (3 ^ c)]
+            have h2 : 3 ^ c * (z + 3 ^ k * (s * m_unit j)) = 3 ^ c * z + 3 ^ (k + c) * (s * m_unit j) := by
+              rw [Nat.mul_add, ← Nat.mul_assoc, Nat.pow_add, Nat.mul_comm (3 ^ k) (3 ^ c)]
+            omega
+          have hmul_lin :
+              3 ^ (k + c) * b j + 3 ^ (k + c) * (s * m_unit j)
+              ≤ 3 ^ (k + c - borrowIter q h s j) * (2 ^ s * b (otherIter q h s j)) := by
+            have h1 :
+                3 ^ (k + c) * b j + 3 ^ (k + c) * (s * m_unit j)
+                = 3 ^ (k + c - borrowIter q h s j) *
+                    (3 ^ borrowIter q h s j * b j + 3 ^ borrowIter q h s j * (s * m_unit j)) := by
+              rw [hk_split, Nat.mul_add, Nat.mul_assoc, Nat.mul_assoc]
+            rw [h1]
+            exact Nat.mul_le_mul_left _ hlin
+          have hrhs :
+              3 ^ (k + c - borrowIter q h s j) * (2 ^ s * b (otherIter q h s j))
+              = 2 ^ s * (3 ^ (k + c - borrowIter q h s j) * b (otherIter q h s j)) := by
+            rw [← Nat.mul_assoc, Nat.mul_comm _ (2 ^ s), Nat.mul_assoc]
+          rw [hlhs, ← hrhs]
+          exact Nat.le_trans hmid hmul_lin
+        exact Nat.le_of_mul_le_mul_left h2s (Nat.pow_pos (by decide : 0 < 2))
+
+/-- Master Per-Slot End-to-End Theorem matching per-piece m_unit_piece(j) in CUDA & GMP verbatim. -/
+theorem certified_sweep_no_short_cycle_slot
+    {q h D U L K Mden dmar P H n x : Nat} {b m_local m_unit : Nat → Nat}
+    (hD : 0 < D) (hDeven : D % 2 = 0) (hU : 0 < U) (hL : 1 ≤ L)
+    (h32 : 3 * h ≤ 2 * q) (hMden : 0 < Mden)
+    (hband_lo : ∀ j < q, D * U ≤ b j)
+    (hband_hi : ∀ j < q, b j < 3 * D * U)
+    (hstep : ∀ j < q, 3 ^ borrow h j * (Mden + dmar) * b j ≤ 2 * Mden * b (other q h j))
+    (hlocal : ∀ j < q, 3 ^ borrow h j * (b j + m_local j) ≤ 2 * b (other q h j))
+    (hunit : ∀ j < q, Mden * m_unit j ≤ dmar * b j)
+    (hcut : ∀ j < q, 5 * U ≤ 27 * 3 ^ K * m_unit j)
+    (htest2 : ∀ j < q, ∀ k < K,
+      let x0 := 3 ^ k * b j / U
+      let z := 3 ^ k * b j % U
+      let (s, _, e_num, e_den) := sw1Branch x0
+      x0 % 2 = 1 →
+      3 * (z + 3 ^ k * m_local j) < U →
+      e_den * (z + 3 ^ k * (s * m_unit j)) < e_num * U →
+      ∃ t ≤ L, iter T t x0 < D)
+    (det : q * H = h * P + 1) (hn : 0 < n)
+    (ha : ∀ t, D ≤ iter T t x) (hloop : iter T n x = x)
+    (high : count n x * P < n * H) :
+    n * h ≤ q * count n x ∧ q ≤ n ∧ h ≤ count n x :=
+  var_cycle_bounds
+    (tests_imply_VarGrid_slot (by cases q with | zero => simp at det | succ _ => exact Nat.succ_pos _) hD hDeven hU hL h32 hMden hband_lo hband_hi hstep hlocal hunit hcut htest2)
+    det hn ha hloop high
+
 #print axioms universal_qx_absorber
 #print axioms syracuse_exact
 #print axioms wave1_exact
@@ -1317,5 +1673,7 @@ theorem certified_sweep_no_short_cycle
 #print axioms farey_ladder_dets
 #print axioms tests_imply_VarGrid
 #print axioms certified_sweep_no_short_cycle
+#print axioms tests_imply_VarGrid_slot
+#print axioms certified_sweep_no_short_cycle_slot
 
 end Collatz.SyracuseWave1

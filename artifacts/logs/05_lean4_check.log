@@ -1,1 +1,11 @@
-lean not installed on this host; skipping live Lean 4 check (run: lean lean/SyracuseWave1RotatingCut.lean)
+'Collatz.SyracuseWave1.universal_qx_absorber' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Collatz.SyracuseWave1.syracuse_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Collatz.SyracuseWave1.wave1_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Collatz.SyracuseWave1.margin_telescope' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Collatz.SyracuseWave1.var_cycle_bounds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Collatz.SyracuseWave1.wave1_cutoff_ratio_54' does not depend on any axioms
+'Collatz.SyracuseWave1.farey_ladder_dets' does not depend on any axioms
+'Collatz.SyracuseWave1.tests_imply_VarGrid' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Collatz.SyracuseWave1.certified_sweep_no_short_cycle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Collatz.SyracuseWave1.tests_imply_VarGrid_slot' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Collatz.SyracuseWave1.certified_sweep_no_short_cycle_slot' depends on axioms: [propext, Classical.choice, Quot.sound]
